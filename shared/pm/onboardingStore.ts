@@ -103,6 +103,9 @@ export type HandoffRow = {
   concierge_phone?: string | null;
   concierge_hours?: string | null;
   known_issues?: string | null;
+  /** WhatsApp welcome: when it was marked sent (copied by hand, never sent from the app) and the template used. */
+  welcome_sent_at?: string | null;
+  welcome_template?: string | null;
 };
 
 export type UnitDoc = {
@@ -297,6 +300,8 @@ export async function onboardingSnapshot(today: string): Promise<OnboardingSnaps
       concierge_phone: str(h.concierge_phone) || null,
       concierge_hours: str(h.concierge_hours) || null,
       known_issues: str(h.known_issues) || null,
+      welcome_sent_at: str(h.welcome_sent_at) || null,
+      welcome_template: str(h.welcome_template) || null,
     };
   }
 
@@ -1004,6 +1009,21 @@ export async function upsertHandoff(unitId: string, patch: Partial<HandoffRow>) 
   const { error } = await db().from("onboarding_unit_handoff").upsert(row, { onConflict: "unit_id" });
   if (error) throw missing(error);
   await logHistory(unitId, "Handoff updated");
+}
+
+/** Mark the WhatsApp welcome sent (template name) or clear it (null). Nothing is sent from the app. */
+export async function setWelcomeSent(unitId: string, template: string | null) {
+  const name = str(template);
+  const row = {
+    unit_id: unitId,
+    updated_at: new Date().toISOString(),
+    welcome_sent_at: name ? new Date().toISOString() : null,
+    welcome_template: name || null,
+  };
+  const { error } = await db().from("onboarding_unit_handoff").upsert(row, { onConflict: "unit_id" });
+  if (error) throw missing(error);
+  await logHistory(unitId, name ? "WhatsApp welcome marked sent" : "WhatsApp welcome unmarked", name || undefined);
+  return { welcome_sent_at: row.welcome_sent_at, welcome_template: row.welcome_template };
 }
 
 export async function addDoc(unitId: string, name: string, url: string, docType: string, uploadedBy: string) {

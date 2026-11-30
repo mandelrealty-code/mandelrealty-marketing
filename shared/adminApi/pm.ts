@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { handlePlacesOp } from "../googlePlaces.js";
+import { getCrmSettings } from "../crmSettings.js";
 import {
   addCustomTask as addOnboardingCustomTask,
   addDoc as addOnboardingDoc,
@@ -24,6 +25,7 @@ import {
   updateScheduleItem,
   updateUnitFields as updateOnboardingUnitFields,
   upsertHandoff as upsertOnboardingHandoff,
+  setWelcomeSent as setOnboardingWelcomeSent,
   type HandoffRow,
 } from "../pm/onboardingStore.js";
 import {
@@ -643,7 +645,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const properties = await searchStravoProperties(q);
           return res.status(200).json({ properties });
         }
-        return res.status(200).json(await onboardingSnapshot(torontoToday()));
+        const [snap, welcomeTemplates] = await Promise.all([
+          onboardingSnapshot(torontoToday()),
+          getCrmSettings()
+            .then((st) =>
+              (st.welcome_message_templates || []).map((t) => ({
+                name: t.name,
+                message: t.message,
+                isDefault: Boolean(t.is_default) || !String(t.trigger || "").trim(),
+              })),
+            )
+            .catch(() => []),
+        ]);
+        return res.status(200).json({ ...snap, welcomeTemplates });
       }
       if (resource === "team_members") {
         const members = await listPmTeamMembers();
@@ -1742,6 +1756,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const patch = (body.patch && typeof body.patch === "object" ? body.patch : {}) as Partial<HandoffRow>;
           await upsertOnboardingHandoff(unit, patch);
           return res.status(200).json({ ok: true });
+        }
+        if (op === "welcome_sent") {
+          if (!unit) return res.status(400).json({ error: "unit_id required." });
+          const template = body.template == null ? null : str(body.template);
+          return res.status(200).json({ ok: true, ...(await setOnboardingWelcomeSent(unit, template)) });
         }
         if (op === "add_doc") {
           await addOnboardingDoc(unit, str(body.name), str(body.url), str(body.doc_type), "Admin");
