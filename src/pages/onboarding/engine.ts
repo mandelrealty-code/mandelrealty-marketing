@@ -1297,6 +1297,7 @@ function detailHTML(u){
       return view==='past' ? (on?`<span class="dpill on">${t}</span>`:'') : `<button class="dpill ${on?'on':''}" data-act="deliverTo" data-v="${k}" data-id="${u.id}" aria-pressed="${on}">${t}</button>`; }).join('')}</div>` : '';
   const stageSub = selId==='client' ? `<button class="hilink" data-act="openUnitTab" data-tab="review" data-id="${u.id}">${ic('clip','sm')}Open client review →</button>`
     : selId==='live' ? `<button class="hilink" data-act="openUnitTab" data-tab="golive" data-id="${u.id}">${ic('check','sm')}Open go-live check →</button>`
+    : selId==='procurement' ? `<button class="hilink" data-act="openUnitTab" data-tab="procurement" data-id="${u.id}">${ic('clip','sm')}Open procurement →</button>`
     : selId==='app' ? `<span class="stagenote">Onboarder's second visit to the property · ${appLink()}</span>`
     : selId==='furniture' ? `${u.furniture==='client'?`<span class="stagenote">Client budget: ${money(u.furnitureBudget||0)}</span>`:''}${u.docs.some(d=>/floor[\s_-]?plan|magicplan/i.test(d.name))
           ? `<button class="hilink" data-act="toDocs" data-id="${u.id}">${ic('file','sm')}Floor plan available in Docs →</button>`
@@ -1680,7 +1681,7 @@ root.addEventListener('click', e=>{
       case 'openUnitTab': {
         // Client review / Go-live check pages, over Onboarding (same overlay as Intake progress).
         const vu=units.find(x=>String(x.id)===String(id));
-        if(vu && host.openIntake) host.openIntake(unitTarget(vu, a.dataset.tab==='golive'?'golive':'review'));
+        if(vu && host.openIntake) host.openIntake(unitTarget(vu, a.dataset.tab==='golive'?'golive':a.dataset.tab==='procurement'?'procurement':'review'));
         return;
       }
       case 'toDocs': root.querySelector(`.tablebox #docs-${id}, [data-card="${id}"] #docs-${id}`)?.scrollIntoView({behavior:'smooth',block:'center'}); return;

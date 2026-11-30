@@ -24,7 +24,7 @@ import {
   type ReviewReport,
 } from "./goLiveParts.js";
 
-const CLEANER_REST =
+export const CLEANER_REST =
   (process.env.CLEANER_HUB_SUPABASE_URL || "").trim().replace(/\/$/, "") || "https://hyndmdjvjlsbthlqrxge.supabase.co";
 const OWNER_SITE = "https://portal.stravo.ai";
 
@@ -33,7 +33,7 @@ const V2_SQL = "Run property-cleaner-hub/supabase/owner_report_v2_admin.sql in t
 const V3_SQL = "Run property-cleaner-hub/supabase/owner_report_v3.sql in the cleaner Supabase first.";
 const GOLIVE_SQL = "Run supabase/onboarding_golive_v1.sql in the admin Supabase first.";
 
-function cleanerKey(): string {
+export function cleanerKey(): string {
   const key = (process.env.CLEANER_SUPABASE_SERVICE_KEY || process.env.CLEANER_HUB_SERVICE_ROLE_KEY || "").trim();
   if (!key) throw new Error("CLEANER_SUPABASE_SERVICE_KEY is not set.");
   return key;
@@ -47,7 +47,7 @@ function explain(status: number, text: string, columnSql = V2_SQL): Error {
   return new Error(`Cleaner REST ${status}: ${text.slice(0, 200)}`);
 }
 
-async function cleaner<T>(path: string, init?: { method: "PATCH"; body: Record<string, unknown> }): Promise<T> {
+export async function cleaner<T>(path: string, init?: { method: "PATCH"; body: Record<string, unknown> }): Promise<T> {
   const key = cleanerKey();
   const res = await fetch(`${CLEANER_REST}/rest/v1/${path}`, {
     method: init?.method ?? "GET",
@@ -121,6 +121,10 @@ function toItem(r: Record<string, unknown>): ReviewItem {
     waivedBy: s(r.waived_by),
     reopened: !!r.reopened_at,
     reopenPending: !!r.reopened_at && !r.reopen_answered_at,
+    procureStatus: s(r.procure_status),
+    installDone:
+      r.return_status !== "open" && (r.procure_status === "labelled" || (r.procure_status === "installed" && r.needs_label !== true)),
+    installedAt: s(r.installed_at),
   };
 }
 
@@ -159,7 +163,7 @@ async function loadLaundry(propertyId: string): Promise<LaundryAnswer | null> {
   }
 }
 
-async function reportFor(propertyId: string): Promise<{ report: ReviewReport | null; raw: Record<string, unknown> | null }> {
+export async function reportFor(propertyId: string): Promise<{ report: ReviewReport | null; raw: Record<string, unknown> | null }> {
   const rows = await cleaner<Record<string, unknown>[]>(
     `owner_reports?property_id=eq.${encodeURIComponent(propertyId)}&select=*&limit=1`,
   );

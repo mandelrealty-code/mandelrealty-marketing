@@ -33,6 +33,11 @@ export type ReviewItem = {
   reopened: boolean;
   /** Added back and the client hasn't answered it again yet. */
   reopenPending: boolean;
+  /** Step 2B install list (owner_report_v3_procurement.sql): null when the line isn't in the flow. */
+  procureStatus: string | null;
+  /** Installed (and labelled where needed) in the cleaner app, with no open return. */
+  installDone: boolean;
+  installedAt: string | null;
 };
 
 export type ReviewReport = {
@@ -62,8 +67,11 @@ export type PartARow = {
   key: string;
   label: string;
   sub: string;
-  /** inst: manual "installed" tick · find: Confirmed / Couldn't find · waived: auto green · blocked: red, not tickable */
-  kind: "inst" | "find" | "waived" | "blocked";
+  /** inst: manual "installed" tick · auto: installed status read from the cleaner app's install list ·
+   *  find: Confirmed / Couldn't find · waived: auto green · blocked: red, not tickable */
+  kind: "inst" | "auto" | "find" | "waived" | "blocked";
+  /** auto rows: installed in the install list. */
+  installed?: boolean;
   group: string;
   /** "Couldn't find it" sent this line back to the client. */
   reopened?: boolean;
@@ -148,7 +156,16 @@ export function partARows(items: ReviewItem[]): PartARow[] {
       out.push({ key, label: i.name, sub: `Couldn't find it · waiting for the client`, kind: "find", group: "Find and confirm", reopened: true });
       continue;
     }
-    if (i.decision === "buy") out.push({ key, label: i.qty > 1 ? `${i.name} × ${i.qty}` : i.name, sub: `Purchased · ${room}`, kind: "inst", group: "Purchased and supplied" });
+    if (i.decision === "buy" && i.procureStatus)
+      out.push({
+        key,
+        label: i.qty > 1 ? `${i.name} × ${i.qty}` : i.name,
+        sub: i.installDone ? `Purchased · ${room} · installed (install list)` : `Purchased · ${room} · not installed yet (install list)`,
+        kind: "auto",
+        installed: i.installDone,
+        group: "Purchased and supplied",
+      });
+    else if (i.decision === "buy") out.push({ key, label: i.qty > 1 ? `${i.name} × ${i.qty}` : i.name, sub: `Purchased · ${room}`, kind: "inst", group: "Purchased and supplied" });
     else if (i.decision === "supply") out.push({ key, label: i.name, sub: `Client supplied · ${room}`, kind: "inst", group: "Purchased and supplied" });
     else if (i.decision === "already_there")
       out.push({ key, label: i.name, sub: `Client said: ${i.location || "already there"}`, kind: "find", group: "Find and confirm" });
@@ -167,7 +184,7 @@ export function partARows(items: ReviewItem[]): PartARow[] {
 }
 
 export const partARowOk = (r: PartARow, ticks: Record<string, GoLiveTick>) =>
-  r.kind === "waived" ? true : r.kind === "blocked" ? false : r.kind === "find" ? ticks[r.key]?.state === "yes" : ticks[r.key]?.state === "done";
+  r.kind === "waived" ? true : r.kind === "blocked" ? false : r.kind === "auto" ? !!r.installed : r.kind === "find" ? ticks[r.key]?.state === "yes" : ticks[r.key]?.state === "done";
 
 /** Part A is green only once a report exists and every row is settled. */
 export function partAOk(report: ReviewReport | null, items: ReviewItem[], ticks: Record<string, GoLiveTick>): boolean {

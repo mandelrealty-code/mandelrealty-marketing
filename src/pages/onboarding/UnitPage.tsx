@@ -8,6 +8,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { pmGet, pmPost } from "../clients/api";
 import IntakeProgress from "./IntakeProgress";
+import ProcurementTab from "./ProcurementTab";
+import { isInstalled, type ProcurementPayload } from "../../../shared/pm/procurementParts";
 import {
   allPartsOk,
   partAOk,
@@ -22,7 +24,7 @@ import {
 } from "../../../shared/pm/goLiveParts";
 import "./unitPage.css";
 
-export type UnitTab = "audit" | "review" | "golive";
+export type UnitTab = "audit" | "review" | "procurement" | "golive";
 export type UnitTarget = {
   unitId: string;
   cleanerPropertyId: string;
@@ -37,7 +39,7 @@ export type UnitTarget = {
 type Laundry = { washer: "yes" | "no" | null; dryer: "yes" | "no" | null; at: string | null };
 type Review = { linked: boolean; address: string; report: ReviewReport | null; items: ReviewItem[]; laundry: Laundry | null; setupError: string | null };
 type GoLive = { ticks: Record<string, GoLiveTick>; signoff: { by: string; at: string } | null; setupError: string | null };
-type Data = { review: Review; golive: GoLive; me: string };
+type Data = { review: Review; golive: GoLive; procurement?: ProcurementPayload; me: string };
 
 /* ---------- icons (the designs' line set) ---------- */
 const P: Record<string, string> = {
@@ -155,14 +157,19 @@ export default function UnitPage({
   const reviewDone = !!report && (RESPONDED.includes(report.status) || essentials.length === 0);
   const live = data?.golive.signoff;
 
+  /* Step 2B: procurement is "in the flow" once the client authorized and there are Buy lines. */
+  const procLines = data?.procurement?.lines ?? [];
+  const procOn = !!data?.procurement?.report?.ccAuthorized && procLines.length > 0;
+  const procDone = procOn && procLines.every(isInstalled);
   const tabs: [UnitTab, string, string][] = [
     ["audit", "Audit", ""],
     ["review", "Client review", reviewDone ? "✓" : ""],
-    ["golive", "Go-live check", live ? "✓" : ""],
+    ["procurement", "Procurement", procDone ? "✓" : ""],
+    ["golive", "Go-live check", live ? "✓" : procOn && !procDone ? "lock" : ""],
   ];
   const plan = target.plan && PLAN_TONE[target.plan];
   const statusChip =
-    tab === "review" ? <Chip t="Client review" h={255} c={0.14} /> : tab === "golive" ? <Chip t="Go-live check" h={185} c={0.11} /> : <Chip t="Audit" h={65} c={0.14} />;
+    tab === "review" ? <Chip t="Client review" h={255} c={0.14} /> : tab === "procurement" ? <Chip t="Procurement" h={255} c={0.14} /> : tab === "golive" ? <Chip t="Go-live check" h={185} c={0.11} /> : <Chip t="Audit" h={65} c={0.14} />;
 
   return (
     <div
@@ -199,7 +206,13 @@ export default function UnitPage({
         {tabs.map(([k, t, n]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
             {t}
-            {n ? <span className="tn">{n}</span> : null}
+            {n === "lock" ? (
+              <span className="lk" title="Opens fully when every line is installed">
+                <Ic n="lock2" c="xs" />
+              </span>
+            ) : n ? (
+              <span className="tn">{n}</span>
+            ) : null}
           </button>
         ))}
       </div>
@@ -217,6 +230,8 @@ export default function UnitPage({
           </div>
         ) : !data ? (
           <div className="msg">Loading…</div>
+        ) : tab === "procurement" ? (
+          <ProcurementTab proc={data.procurement} unitId={target.unitId} reload={load} toast={toast} />
         ) : tab === "review" ? (
           <ClientReview data={data} unitId={target.unitId} reload={load} toast={toast} goLive={() => setTab("golive")} />
         ) : (
@@ -1007,6 +1022,21 @@ function GoLiveCheck({
             <small>{a.sub}</small>
           </span>
           {a.kind === "waived" ? <span className="pc g">Waived</span> : <span className="pc r">Blocking</span>}
+        </div>
+      );
+    }
+    if (a.kind === "auto") {
+      /* Installed status comes from the onboarder's install list in the cleaner app (no manual tick). */
+      return (
+        <div className="row" key={a.key}>
+          <span className={`cb ${a.installed ? "on" : ""}`} aria-hidden="true">
+            <Ic n="check" c="xs" />
+          </span>
+          <span className={`rl ${a.installed ? "done" : ""}`}>
+            {a.label}
+            <small>{a.sub}</small>
+          </span>
+          {a.installed ? <span className="pc g">Installed</span> : null}
         </div>
       );
     }

@@ -39,6 +39,7 @@ import {
   searchStravoProperties,
 } from "../pm/intakeProgress.js";
 import { getClientReview, getGoLive, markReviewSent, setGoLiveTick, signOffGoLive, waiveReviewItem } from "../pm/ownerReview.js";
+import { getProcurement, procurementAction } from "../pm/procurement.js";
 import { torontoToday } from "../copilot/time.js";
 import { boardAction, boardOpen, boardPayload, TasksNotReady } from "../copilot/taskBoardApi.js";
 import {
@@ -625,7 +626,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (op === "unit_review") {
           const unitId = typeof req.query.unitId === "string" ? req.query.unitId.trim() : "";
           if (!unitId) return res.status(400).json({ error: "unitId required." });
-          const [review, golive] = await Promise.all([getClientReview(unitId), getGoLive(unitId)]);
+          const [review, golive, procurement] = await Promise.all([
+            getClientReview(unitId),
+            getGoLive(unitId),
+            getProcurement(unitId).catch((e) => ({ linked: true, report: null, lines: [], setupError: e instanceof Error ? e.message : "Could not load procurement." })),
+          ]);
           let me = "Admin";
           try {
             const partner = await loadPartnerFromSessionToken(getSessionFromRequest(req.headers.cookie));
@@ -633,7 +638,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           } catch {
             me = "Admin";
           }
-          return res.status(200).json({ review, golive, me });
+          return res.status(200).json({ review, golive, procurement, me });
         }
         if (op === "search_stravo_properties") {
           const q =
@@ -1805,7 +1810,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (Object.keys(patch).length) await updateOnboardingUnitFields(unit, patch);
           return res.status(200).json({ ok: true });
         }
-        if (op === "review_send" || op === "review_waive" || op === "golive_tick" || op === "golive_signoff") {
+        if (op === "review_send" || op === "review_waive" || op === "golive_tick" || op === "golive_signoff" || op === "procurement") {
           if (!unit) return res.status(400).json({ error: "unit_id required." });
           /* Partner sign-ins know who you are; the shared admin password signs as "Admin". */
           let by = "Admin";
@@ -1815,6 +1820,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           } catch {
             by = "Admin";
           }
+          if (op === "procurement") return res.status(200).json(await procurementAction(unit, str(body.action), body, by));
           if (op === "review_send") return res.status(200).json(await markReviewSent(unit, by));
           if (op === "review_waive") {
             await waiveReviewItem(unit, str(body.item_id), str(body.reason), by);
