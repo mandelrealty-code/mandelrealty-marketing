@@ -26,6 +26,7 @@ import {
   updateUnitFields as updateOnboardingUnitFields,
   upsertHandoff as upsertOnboardingHandoff,
   setWelcomeSent as setOnboardingWelcomeSent,
+  setUnitField as setOnboardingUnitField,
   type HandoffRow,
 } from "../pm/onboardingStore.js";
 import {
@@ -40,6 +41,7 @@ import {
 } from "../pm/intakeProgress.js";
 import { getClientReview, getGoLive, markReviewSent, setGoLiveTick, signOffGoLive, waiveReviewItem } from "../pm/ownerReview.js";
 import { getProcurement, procurementAction } from "../pm/procurement.js";
+import { appSetupCounts } from "../pm/unitStravo.js";
 import { torontoToday } from "../copilot/time.js";
 import { boardAction, boardOpen, boardPayload, TasksNotReady } from "../copilot/taskBoardApi.js";
 import {
@@ -639,6 +641,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             me = "Admin";
           }
           return res.status(200).json({ review, golive, procurement, me });
+        }
+        if (op === "unit_stravo") {
+          const unitId = typeof req.query.unitId === "string" ? req.query.unitId.trim() : "";
+          if (!unitId) return res.status(400).json({ error: "unitId required." });
+          return res.status(200).json({ app: await appSetupCounts(unitId) });
         }
         if (op === "search_stravo_properties") {
           const q =
@@ -1762,6 +1769,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           await upsertOnboardingHandoff(unit, patch);
           return res.status(200).json({ ok: true });
         }
+        if (op === "set_field") {
+          if (!unit) return res.status(400).json({ error: "unit_id required." });
+          let by = "Admin";
+          try {
+            const partner = await loadPartnerFromSessionToken(getSessionFromRequest(req.headers.cookie));
+            by = (partner?.name || "").trim().split(/\s+/)[0] || "Admin";
+          } catch {
+            by = "Admin";
+          }
+          await setOnboardingUnitField(unit, str(body.key), body.value ?? null, by, str(body.label) || undefined);
+          return res.status(200).json({ ok: true, by });
+        }
         if (op === "welcome_sent") {
           if (!unit) return res.status(400).json({ error: "unit_id required." });
           const template = body.template == null ? null : str(body.template);
@@ -1802,6 +1821,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             "building_notes",
             "assignee",
             "stage_due_on",
+            "owner_name",
+            "owner_email",
+            "onboarding_fee_reason",
           ];
           const patch: Record<string, unknown> = {};
           for (const k of allowed) {

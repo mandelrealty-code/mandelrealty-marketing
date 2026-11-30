@@ -85,6 +85,8 @@ export type OnboardingTask = {
   doneBy?: string;
 };
 
+export type UnitField = { value: unknown; by: string; at: string };
+
 export type HandoffRow = {
   access_method?: string | null;
   access_location?: string | null;
@@ -190,6 +192,8 @@ export type OnboardingUnitView = {
   docs: UnitDoc[];
   history: HistoryEntry[];
   lines: LineItem[];
+  /** Filled-in stage fields and section meta (onboarding_unit_fields), keyed by field_key. */
+  fields: Record<string, UnitField>;
   /** The CRM lead this unit came from, when it came from one. */
   leadId: string | null;
   leadName: string;
@@ -241,7 +245,7 @@ function activeFlowForRow(u: Record<string, unknown>): string[] {
 
 export async function onboardingSnapshot(today: string): Promise<OnboardingSnapshot> {
   const sb = db();
-  const [units, stages, tasks, sched, roster, docs, handoffs, history, lines] = await Promise.all([
+  const [units, stages, tasks, sched, roster, docs, handoffs, history, lines, fields] = await Promise.all([
     sb.from("onboarding_units").select("*").eq("archived", false).order("started_on", { ascending: true }),
     sb.from("onboarding_unit_stages").select("*"),
     sb.from("onboarding_tasks").select("*").order("sort", { ascending: true }),
@@ -251,7 +255,19 @@ export async function onboardingSnapshot(today: string): Promise<OnboardingSnaps
     sb.from("onboarding_unit_handoff").select("*"),
     sb.from("onboarding_history").select("*").order("ts", { ascending: false }).limit(500),
     sb.from("onboarding_line_items").select("*").order("sort", { ascending: true }),
+    sb.from("onboarding_unit_fields").select("unit_id,field_key,value,updated_by,updated_at"),
   ]);
+  // Filled-in fields (onboarding_fields_v1.sql) — tolerate until that migration runs
+  if (fields.error && !/onboarding_unit_fields|does not exist/i.test(fields.error.message || "")) throw missing(fields.error);
+  const fieldsByUnit: Record<string, Record<string, UnitField>> = {};
+  for (const f of (fields.error ? [] : fields.data ?? []) as Record<string, unknown>[]) {
+    const id = String(f.unit_id);
+    (fieldsByUnit[id] ??= {})[String(f.field_key)] = {
+      value: f.value,
+      by: str(f.updated_by),
+      at: str(f.updated_at),
+    };
+  }
   for (const r of [units, stages, tasks, sched, docs, handoffs, history]) if (r.error) throw missing(r.error);
   // Line-items table is added in onboarding_v3.sql — tolerate until that migration runs
   if (lines.error && !/onboarding_line_items|does not exist/i.test(lines.error.message || "")) throw missing(lines.error);
@@ -431,6 +447,7 @@ export async function onboardingSnapshot(today: string): Promise<OnboardingSnaps
       handoff: handoffByUnit[id] ?? null,
       docs: docsByUnit[id] ?? [],
       history: historyByUnit[id] ?? [],
+      fields: fieldsByUnit[id] ?? {},
       lines: linesByUnit[id] ?? [],
       leadId: u.lead_id ? String(u.lead_id) : null,
       leadName: "",
@@ -1024,6 +1041,24 @@ export async function setWelcomeSent(unitId: string, template: string | null) {
   if (error) throw missing(error);
   await logHistory(unitId, name ? "WhatsApp welcome marked sent" : "WhatsApp welcome unmarked", name || undefined);
   return { welcome_sent_at: row.welcome_sent_at, welcome_template: row.welcome_template };
+}
+
+/** Fill or clear one stage field ("photo.shoot_date") or a section's meta ("sec:photo:0"). null clears it. */
+export async function setUnitField(unitId: string, key: string, value: unknown, by: string, label?: string) {
+  const k = str(key).slice(0, 80);
+  if (!/^(sec:[a-z]+:\d+|[a-z]+\.[a-z0-9_]+)$/.test(k)) throw new Error("Unknown field.");
+  const sb = db();
+  if (value == null) {
+    const { error } = await sb.from("onboarding_unit_fields").delete().eq("unit_id", unitId).eq("field_key", k);
+    if (error) throw missing(error);
+    if (label) await logHistory(unitId, "Cleared", label, by);
+    return;
+  }
+  const { error } = await sb
+    .from("onboarding_unit_fields")
+    .upsert({ unit_id: unitId, field_key: k, value, updated_by: by || "Admin", updated_at: new Date().toISOString() }, { onConflict: "unit_id,field_key" });
+  if (error) throw missing(error);
+  if (label) await logHistory(unitId, "Filled", label, by);
 }
 
 export async function addDoc(unitId: string, name: string, url: string, docType: string, uploadedBy: string) {
