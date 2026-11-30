@@ -374,6 +374,12 @@ export async function handleVoiceStatus(input: {
   if (Object.keys(patch).length) {
     await updateLeadCall(input.callId, patch);
   }
+
+  // Appointment-setter call times (no-op for Ryan / Shane calls).
+  const { applySetterTiming } = await import("./setter/setterTiming.js");
+  await applySetterTiming({ callId: input.callId, callStatus: input.callStatus, leg: input.leg }).catch((err) =>
+    console.error("[setter-timing]", err),
+  );
 }
 
 export async function handleRecordingReady(input: {

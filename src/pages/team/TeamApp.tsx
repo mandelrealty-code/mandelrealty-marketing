@@ -9,6 +9,7 @@ import type { StaffType } from "../../../shared/pm/teamStore";
 import { MrgMark } from "../owner/OwnerChrome";
 import { CoordinatorPortal } from "./CoordinatorPortal";
 import { OnboarderPortal } from "./OnboarderPortal";
+import { SetterPortal } from "./SetterPortal";
 import { VAPortal } from "./VAPortal";
 
 type StaffPublic = {
@@ -1032,6 +1033,9 @@ export function TeamApp() {
     display_name: boot?.user.display_name || boot?.user.first_name || "",
     first_name: boot?.user.first_name || "",
   };
+  if (staffType === "appointment_setter") {
+    return <SetterPortal user={portalUser} />;
+  }
   if (staffType === "va") {
     return <VAPortal user={portalUser} staffType={staffType} />;
   }

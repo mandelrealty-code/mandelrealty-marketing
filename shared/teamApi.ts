@@ -173,6 +173,24 @@ export default async function handleTeam(req: VercelRequest, res: VercelResponse
   const secure = cookieShouldBeSecure(req);
 
   try {
+    // Appointment setters: their own ops only. Setter sessions are refused on every other portal op.
+    if (op.startsWith("setter_")) {
+      const user = await requireStaff(req, res);
+      if (!user) return;
+      const { handleSetterOp } = await import("./setter/setterApi.js");
+      return await handleSetterOp(req, res, op, body, user);
+    }
+    {
+      const { SETTER_ALLOWED_PORTAL_OPS } = await import("./setter/setterApi.js");
+      if (!SETTER_ALLOWED_PORTAL_OPS.has(op)) {
+        const session = verifyStaffSessionToken(getStaffSessionFromRequest(req.headers.cookie));
+        const sessionUser = session ? await getStaffUserById(session.userId) : null;
+        if (sessionUser && (await getStaffType(sessionUser.display_name)) === "appointment_setter") {
+          return res.status(403).json({ error: "Not available to appointment setters." });
+        }
+      }
+    }
+
     if (req.method === "GET") {
       if (op === "bootstrap" || !op) {
         const slug = str(req.query.slug);

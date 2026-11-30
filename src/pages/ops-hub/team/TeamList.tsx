@@ -1,8 +1,15 @@
 import { useState, type ReactNode } from "react";
 import { Icon } from "../clients/icons";
 import { Avatar, Chip, formatHeadDate } from "../clients/uiBits";
+import "./setterTeam.css";
 import {
+  SETTER_PERIODS,
   STAFF_TYPE_LABEL,
+  fmtHm,
+  fmtMedianMin,
+  typeTone,
+  type SetterPeriod,
+  type SetterStat,
   fmtHours,
   fmtLastSignIn,
   portalUrl,
@@ -31,6 +38,49 @@ function rosterLoginStatus(
 }
 
 export type TeamTab = "logins" | "types";
+
+export function PeriodPicker({ period, onPeriod, label }: { period: SetterPeriod; onPeriod: (p: SetterPeriod) => void; label: string }) {
+  return (
+    <div className="per" role="group" aria-label={label}>
+      {SETTER_PERIODS.map(([k, l]) => (
+        <button key={k} type="button" aria-pressed={period === k} onClick={() => onPeriod(k)}>
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function PartnersOnly() {
+  return (
+    <span className="ponly">
+      <Icon name="eye" className="i xs" />
+      Ryan and Shane only
+    </span>
+  );
+}
+
+/** Billable, talk, median to lead, booking rate and the Slow marker for one setter. */
+export function SetterStatsInline({ s }: { s: SetterStat | undefined }) {
+  if (!s) return <span className="meta">No calls yet</span>;
+  return (
+    <div className="mst">
+      <span>
+        <b>{fmtHm(s.billable_seconds)}</b>billable
+      </span>
+      <span>
+        <b>{fmtHm(s.talk_seconds)}</b>talk
+      </span>
+      <span className={s.slow ? "sl" : ""}>
+        <b>{fmtMedianMin(s.median_speed_seconds)}</b>median to lead
+      </span>
+      <span>
+        <b>{s.booking_rate == null ? "None" : `${s.booking_rate}%`}</b>booked
+      </span>
+      {s.slow ? <span className="flagc">Slow</span> : null}
+    </div>
+  );
+}
 
 function PortalLink({ slug }: { slug: string }) {
   return (
@@ -231,6 +281,9 @@ export function TeamList({
   partners,
   savingName,
   banner,
+  setterStats,
+  setterPeriod,
+  onSetterPeriod,
   onInvite,
   onOpen,
   onSetType,
@@ -240,6 +293,10 @@ export function TeamList({
 }: {
   phone?: boolean;
   loading: boolean;
+  /** staff_user_id → numbers for the chosen period. */
+  setterStats: Map<string, SetterStat>;
+  setterPeriod: SetterPeriod;
+  onSetterPeriod: (p: SetterPeriod) => void;
   tab: TeamTab;
   onTab: (t: TeamTab) => void;
   users: StaffRow[];
@@ -255,6 +312,20 @@ export function TeamList({
   onRemove: (row: RosterRow) => void;
   onAddPartner: (name: string) => void;
 }) {
+  const typeOf = (u: StaffRow) => roster.find((r) => sameName(r.name, u.display_name))?.staff_type;
+  const isSetterRow = (u: StaffRow) => typeOf(u) === "appointment_setter";
+  const typeChip = (u: StaffRow) => {
+    const t = typeOf(u);
+    if (t === undefined) return <span className="meta">Not on roster</span>;
+    const [h, c] = typeTone(t);
+    return (
+      <Chip h={h} c={c}>
+        {STAFF_TYPE_LABEL[t] ?? t}
+      </Chip>
+    );
+  };
+  const periodName = SETTER_PERIODS.find(([k]) => k === setterPeriod)?.[1] ?? "This week";
+
   const loginsBody = loading ? (
     <Loading phone={phone} />
   ) : users.length === 0 ? (
@@ -287,9 +358,18 @@ export function TeamList({
             <PortalLink slug={u.slug} />
             <span>
               <span className="meta">{fmtLastSignIn(u.last_login_at)} · </span>
-              <b style={{ color: "var(--ink)" }}>{fmtHours(weekByStaff.get(u.id) || 0)} h</b>
+              {isSetterRow(u) ? (
+                <span className="meta">Billed by call time</span>
+              ) : (
+                <b style={{ color: "var(--ink)" }}>{fmtHours(weekByStaff.get(u.id) || 0)} h</b>
+              )}
             </span>
           </div>
+          {isSetterRow(u) ? (
+            <div style={{ marginTop: 8 }}>
+              <SetterStatsInline s={setterStats.get(u.id)} />
+            </div>
+          ) : null}
         </div>
       ))}
     </>
@@ -300,9 +380,10 @@ export function TeamList({
           <thead>
             <tr>
               <th className="col-grow">Staff member</th>
-              <th className="tm-portal-col col-portal">Portal</th>
+              <th>Type</th>
               <th className="col-signin">Last sign-in</th>
               <th className="r col-hours">Hours this week</th>
+              <th>Setter numbers · {periodName}</th>
               <th className="col-chev" />
             </tr>
           </thead>
@@ -321,13 +402,18 @@ export function TeamList({
                     </div>
                   </div>
                 </td>
-                <td className="tm-portal-col">
-                  <PortalLink slug={u.slug} />
-                </td>
+                <td>{typeChip(u)}</td>
                 <td>{fmtLastSignIn(u.last_login_at)}</td>
-                <td className="r num" style={{ color: "var(--ink)", fontWeight: 600 }}>
-                  {fmtHours(weekByStaff.get(u.id) || 0)} h
-                </td>
+                {isSetterRow(u) ? (
+                  <td className="r">
+                    <span className="meta">Billed by call time</span>
+                  </td>
+                ) : (
+                  <td className="r num" style={{ color: "var(--ink)", fontWeight: 600 }}>
+                    {fmtHours(weekByStaff.get(u.id) || 0)} h
+                  </td>
+                )}
+                <td>{isSetterRow(u) ? <SetterStatsInline s={setterStats.get(u.id)} /> : <span className="meta">Not a setter</span>}</td>
                 <td>
                   <span className="iconbtn">
                     <Icon name="next" className="i sm" />
@@ -337,6 +423,21 @@ export function TeamList({
             ))}
           </tbody>
         </table>
+        <div className="defs">
+          <span>
+            <b>Billable</b> dial to hang-up, including unanswered calls. Transfers stop when the setter leaves.
+          </span>
+          <span>
+            <b>Talk</b> answered to hang-up.
+          </span>
+          <span>
+            <b>Median to lead</b> lead arriving in the CRM to the first call attempt. Only the first setter to call a lead counts, on their
+            first call. Slow when the median is over 15 minutes.
+          </span>
+          <span>
+            <b>Booked</b> leads booked for a next call on the setter’s call, out of leads they reached. AI text bookings aren’t counted.
+          </span>
+        </div>
       </div>
       <div className="meta" style={{ marginTop: 8 }}>
         Clicking a row opens that person.
@@ -379,6 +480,12 @@ export function TeamList({
           </button>
         </div>
         {banner}
+        {tab === "logins" && !loading && users.length ? (
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 10 }}>
+            <PartnersOnly />
+            <PeriodPicker period={setterPeriod} onPeriod={onSetterPeriod} label="Period for setter numbers" />
+          </div>
+        ) : null}
         {body}
       </>
     );
@@ -409,7 +516,14 @@ export function TeamList({
             Staff types
           </button>
         </div>
-        <span className="meta">Your staff only. AI agents live in Copilot.</span>
+        {tab === "logins" ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <PartnersOnly />
+            <PeriodPicker period={setterPeriod} onPeriod={onSetterPeriod} label="Period for setter numbers" />
+          </div>
+        ) : (
+          <span className="meta">Your staff only. AI agents live in Copilot.</span>
+        )}
       </div>
       <div className="content" style={{ paddingTop: 16, overflow: "auto" }}>
         {banner}

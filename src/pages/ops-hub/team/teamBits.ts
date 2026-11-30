@@ -65,6 +65,7 @@ export const STAFF_TYPE_LABEL: Record<string, string> = {
   va: "VA",
   software: "Software",
   booker: "Booker",
+  appointment_setter: "Appointment setter",
   operations: "Operations",
   partner: "Partner",
 };
@@ -76,6 +77,7 @@ export const STAFF_TYPE_TONE: Record<string, [number, number]> = {
   va: [255, 0.14],
   software: [300, 0.12],
   booker: [65, 0.14],
+  appointment_setter: [255, 0.14],
   operations: [65, 0.14],
   partner: [155, 0.13],
 };
@@ -268,3 +270,76 @@ export function errMsg(e: unknown, fallback: string): string {
 export function sameName(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
+
+/* ---------------- setter numbers (partners only; /api/admin/pm?resource=setter_stats) ---------------- */
+
+export type SetterPeriod = "week" | "last" | "month";
+
+export type SetterSummary = {
+  billable_seconds: number;
+  talk_seconds: number;
+  calls: number;
+  answered: number;
+  reached: number;
+  booked: number;
+  booking_rate: number | null;
+  median_speed_seconds: number | null;
+  slowest_speed_seconds: number | null;
+  slow: boolean;
+};
+
+export type SetterStat = SetterSummary & { staff_user_id: string; name: string };
+
+export type SetterProfileData = {
+  period: SetterPeriod;
+  slow_minutes: number;
+  summary: SetterSummary;
+  first_calls: { lead_id: string; lead_name: string; arrived_at: string; first_call_at: string; wait_seconds: number }[];
+  calls: {
+    id: string;
+    lead_id: string;
+    lead_name: string;
+    dial_started_at: string;
+    answered_at: string | null;
+    ended_at: string | null;
+    left_at: string | null;
+    billable_seconds: number | null;
+    talk_seconds: number | null;
+    outcome: string | null;
+    has_recording: boolean;
+  }[];
+};
+
+export const SETTER_PERIODS: [SetterPeriod, string][] = [
+  ["week", "This week"],
+  ["last", "Last week"],
+  ["month", "This month"],
+];
+
+/** 3h 05m, or 38m under an hour. */
+export function fmtHm(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
+}
+
+/** 5m 52s, or 45s under a minute. */
+export function fmtDur(seconds: number | null): string {
+  if (seconds == null) return "…";
+  const s = Math.max(0, Math.round(seconds));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+}
+
+export function fmtMedianMin(seconds: number | null): string {
+  return seconds == null ? "None" : `${Math.round(seconds / 60)}m`;
+}
+
+export const SETTER_OUTCOME_LABEL: Record<string, string> = {
+  booked: "Booked next call",
+  call_back: "Call back later",
+  voicemail: "Left voicemail",
+  no_answer: "No answer",
+  not_interested: "Not interested",
+  wrong_number: "Wrong number",
+  transferred: "Transferred to Ryan",
+};

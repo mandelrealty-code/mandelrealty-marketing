@@ -21,6 +21,9 @@ import {
   type InvitePayload,
   type PartnerLoginRow,
   type RosterRow,
+  type SetterPeriod,
+  type SetterProfileData,
+  type SetterStat,
   type StaffRow,
   type TimeRow,
 } from "./teamBits";
@@ -62,6 +65,10 @@ export function TeamHubApp({ route, setRoute, onModeChange, embedded = false }: 
   const [confirm, setConfirm] = useState<ConfirmState>(null);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
+  const [setterPeriod, setSetterPeriod] = useState<SetterPeriod>("week");
+  const [setterStats, setSetterStats] = useState<Map<string, SetterStat>>(new Map());
+  const [setterProfile, setSetterProfile] = useState<SetterProfileData | null>(null);
+  const [setterLoading, setSetterLoading] = useState(false);
 
   useEffect(() => {
     if (!document.querySelector(`link[href="${FONT}"]`)) {
@@ -149,6 +156,51 @@ export function TeamHubApp({ route, setRoute, onModeChange, embedded = false }: 
   }, []);
 
   const selected = users.find((u) => u.id === selectedId) ?? null;
+
+  /* ---------------- setter numbers (server allows Ryan and Shane's session only) ---------------- */
+
+  useEffect(() => {
+    let off = false;
+    pmGet<{ setters: SetterStat[] }>("setter_stats", { period: setterPeriod })
+      .then((d) => {
+        if (!off) setSetterStats(new Map((d.setters ?? []).map((x) => [x.staff_user_id, x])));
+      })
+      .catch(() => {
+        if (!off) setSetterStats(new Map());
+      });
+    return () => {
+      off = true;
+    };
+  }, [setterPeriod, users]);
+
+  const selectedIsSetter = Boolean(
+    selected && roster.find((r) => sameName(r.name, selected.display_name))?.staff_type === "appointment_setter",
+  );
+
+  useEffect(() => {
+    if (!selected || !selectedIsSetter) {
+      setSetterProfile(null);
+      return;
+    }
+    let off = false;
+    setSetterLoading(true);
+    pmGet<SetterProfileData>("setter_profile", { staff_user_id: selected.id, period: setterPeriod })
+      .then((d) => {
+        if (!off) setSetterProfile(d);
+      })
+      .catch((e) => {
+        if (!off) {
+          setSetterProfile(null);
+          setError(errMsg(e, "Could not load setter numbers."));
+        }
+      })
+      .finally(() => {
+        if (!off) setSetterLoading(false);
+      });
+    return () => {
+      off = true;
+    };
+  }, [selected, selectedIsSetter, setterPeriod]);
 
   useEffect(() => {
     if (!selected) {
@@ -392,6 +444,11 @@ export function TeamHubApp({ route, setRoute, onModeChange, embedded = false }: 
       onResend={() => void resendInvite(selected)}
       onDelete={() => setConfirm({ kind: "delete", user: selected })}
       onSetPhone={(row, phoneValue) => void setPhone(row, phoneValue)}
+      setter={
+        selectedIsSetter
+          ? { data: setterProfile, loading: setterLoading, period: setterPeriod, onPeriod: setSetterPeriod }
+          : undefined
+      }
     />
   ) : (
     <TeamList
@@ -405,6 +462,9 @@ export function TeamHubApp({ route, setRoute, onModeChange, embedded = false }: 
       partners={partners}
       savingName={savingName}
       banner={banner}
+      setterStats={setterStats}
+      setterPeriod={setterPeriod}
+      onSetterPeriod={setSetterPeriod}
       onInvite={() => setInvite({ name: "", prefilled: false })}
       onOpen={(u) => onSelect(u.id)}
       onSetType={(name, type) => void setType(name, type)}

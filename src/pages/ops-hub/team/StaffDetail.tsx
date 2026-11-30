@@ -1,8 +1,16 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TaskRow } from "../../clients/api";
 import { Icon } from "../clients/icons";
 import { Chip } from "../clients/uiBits";
+import { PartnersOnly, PeriodPicker } from "./TeamList";
+import "./setterTeam.css";
 import {
+  SETTER_OUTCOME_LABEL,
+  fmtDur,
+  fmtHm,
+  fmtMedianMin,
+  type SetterPeriod,
+  type SetterProfileData,
   STAFF_TYPE_LABEL,
   fmtHours,
   fmtWorkDay,
@@ -151,6 +159,222 @@ function HoursCard({ entries, total, loading }: { entries: TimeRow[]; total: num
   );
 }
 
+const TZ = "America/Toronto";
+const tClock = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", second: "2-digit" }) : "";
+const tShort = (iso: string) =>
+  `${new Date(iso).toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric" })}, ${new Date(iso).toLocaleTimeString("en-US", {
+    timeZone: TZ,
+    hour: "numeric",
+    minute: "2-digit",
+  })}`;
+const tDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric" });
+const tHm = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+
+function waitLabel(s: number): string {
+  return s < 3600 ? `${Math.max(0, Math.round(s / 60))}m` : fmtHm(s);
+}
+
+function SetterNumbers({
+  name,
+  data,
+  loading,
+  period,
+  onPeriod,
+}: {
+  name: string;
+  data: SetterProfileData | null;
+  loading: boolean;
+  period: SetterPeriod;
+  onPeriod: (p: SetterPeriod) => void;
+}) {
+  const first = name.split(" ")[0] || name;
+  const [playing, setPlaying] = useState<string | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => () => audio.current?.pause(), []);
+  const play = (id: string) => {
+    if (playing === id) {
+      audio.current?.pause();
+      setPlaying(null);
+      return;
+    }
+    audio.current?.pause();
+    const a = new Audio(`/api/twilio/recording?callId=${encodeURIComponent(id)}`);
+    a.onended = () => setPlaying(null);
+    a.onerror = () => setPlaying(null);
+    audio.current = a;
+    void a.play().catch(() => setPlaying(null));
+    setPlaying(id);
+  };
+  const s = data?.summary;
+  const slowMin = data?.slow_minutes ?? 15;
+  const periodWord = period === "week" ? "this week" : period === "last" ? "last week" : "this month";
+  return (
+    <>
+      <div className="st-sbar" style={{ flexWrap: "wrap", marginBottom: 16 }}>
+        <PartnersOnly />
+        <span className="mut">Setter numbers for</span>
+        <PeriodPicker period={period} onPeriod={onPeriod} label="Period for setter numbers" />
+      </div>
+      {!data ? (
+        <div className="st-card" style={{ marginBottom: 16 }}>
+          <div className="emp">{loading ? "Loading setter numbers…" : "Setter numbers aren’t available."}</div>
+        </div>
+      ) : (
+        <div className="st-stack" style={{ marginBottom: 16 }}>
+          <section className="st-card tiles">
+            <div className="tile">
+              <span>Billable hours</span>
+              <b>{fmtHm(s!.billable_seconds)}</b>
+            </div>
+            <div className="tile">
+              <span>Talk hours</span>
+              <b>{fmtHm(s!.talk_seconds)}</b>
+            </div>
+            <div className="tile">
+              <span>Calls made</span>
+              <b>{s!.calls}</b>
+              <small>{s!.answered} answered</small>
+            </div>
+            <div className="tile">
+              <span>Booking rate</span>
+              <b>{s!.booking_rate == null ? "None" : `${s!.booking_rate}%`}</b>
+              <small>
+                {s!.booked} of {s!.reached} reached
+              </small>
+            </div>
+            <div className={`tile ${s!.slow ? "warn" : ""}`}>
+              <span>Speed to lead</span>
+              <b>
+                {fmtMedianMin(s!.median_speed_seconds)} <small style={{ display: "inline" }}>median</small>
+              </b>
+              <small>{s!.slowest_speed_seconds == null ? "No first calls" : `Slowest ${waitLabel(s!.slowest_speed_seconds)}`}</small>
+            </div>
+          </section>
+          {s!.slow ? (
+            <div className="ban a">
+              <span className="bi">
+                <Icon name="clock" className="i sm" />
+              </span>
+              <span>
+                <b>Slow speed to lead {periodWord}.</b> Median {fmtMedianMin(s!.median_speed_seconds).replace("m", "")} minutes to first call, slowest{" "}
+                {waitLabel(s!.slowest_speed_seconds || 0)}. Talk it through with {first}; nothing is sent to them from here.
+              </span>
+            </div>
+          ) : null}
+          <section className="st-card">
+            <div className="ch">
+              <h2>First call after lead arrived</h2>
+              <span>Slowest first · leads where {first} called first</span>
+            </div>
+            {data.first_calls.length === 0 ? (
+              <div className="emp">No leads where {first} called first in this period.</div>
+            ) : (
+              <div className="st-scroll">
+                <table className="pt">
+                  <thead>
+                    <tr>
+                      <th>Lead</th>
+                      <th>Arrived</th>
+                      <th>First attempt</th>
+                      <th>Time to first call</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.first_calls.map((f) => (
+                      <tr key={f.lead_id}>
+                        <td>
+                          <b>{f.lead_name}</b>
+                        </td>
+                        <td>{tShort(f.arrived_at)}</td>
+                        <td>{tHm(f.first_call_at)}</td>
+                        <td>
+                          <span className={`wt ${f.wait_seconds > slowMin * 60 ? "late" : ""}`}>{waitLabel(f.wait_seconds)}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+          <section className="st-card">
+            <div className="ch">
+              <h2>
+                Calls <span className="cnt">{data.calls.length}</span>
+              </h2>
+              <span>Made with the CRM call button</span>
+            </div>
+            {data.calls.length === 0 ? (
+              <div className="emp">No calls in this period.</div>
+            ) : (
+              <div className="st-scroll">
+                <table className="pt calls">
+                  <thead>
+                    <tr>
+                      <th>Lead</th>
+                      <th>Dialed</th>
+                      <th>Answered</th>
+                      <th>Ended</th>
+                      <th className="n">Billable</th>
+                      <th className="n">Talk</th>
+                      <th>Outcome</th>
+                      <th>Recording</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.calls.map((c) => {
+                      const label = c.outcome ? SETTER_OUTCOME_LABEL[c.outcome] || c.outcome : c.ended_at ? "No outcome saved" : "On the call";
+                      const outText = c.outcome === "transferred" && c.left_at ? `${label} · left ${tHm(c.left_at)}` : label;
+                      return (
+                        <tr key={c.id}>
+                          <td>
+                            <b>{c.lead_name}</b>
+                            <small className="sb">{tDay(c.dial_started_at)}</small>
+                          </td>
+                          <td>{tClock(c.dial_started_at)}</td>
+                          <td>{c.answered_at ? tClock(c.answered_at) : <span className="mut">Not answered</span>}</td>
+                          <td>{c.ended_at ? tClock(c.ended_at) : <span className="mut">Live</span>}</td>
+                          <td className="n">
+                            <b>{fmtDur(c.billable_seconds)}</b>
+                          </td>
+                          <td className="n">{c.answered_at ? fmtDur(c.talk_seconds) : "0s"}</td>
+                          <td>
+                            {c.outcome === "booked" ? (
+                              <span className="tagr g">
+                                <Icon name="check" className="i xs" />
+                                {outText}
+                              </span>
+                            ) : c.outcome === "transferred" ? (
+                              <span className="tagr b">{outText}</span>
+                            ) : (
+                              <span className="tagr n">{outText}</span>
+                            )}
+                          </td>
+                          <td>
+                            {c.has_recording ? (
+                              <button type="button" className="lnk" onClick={() => play(c.id)}>
+                                <Icon name={playing === c.id ? "pause" : "play"} className="i xs" />
+                                {playing === c.id ? "Pause" : "Play"}
+                              </button>
+                            ) : (
+                              <span className="mut">None</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+    </>
+  );
+}
+
 function ContactCard({
   staff,
   rosterMember,
@@ -250,6 +474,7 @@ export function StaffDetail({
   onResend,
   onDelete,
   onSetPhone,
+  setter,
 }: {
   phone?: boolean;
   staff: StaffRow;
@@ -268,6 +493,13 @@ export function StaffDetail({
   onResend: () => void;
   onDelete: () => void;
   onSetPhone: (row: RosterRow, phone: string) => void;
+  /** Partner-only setter numbers; only passed for appointment setters. */
+  setter?: {
+    data: SetterProfileData | null;
+    loading: boolean;
+    period: SetterPeriod;
+    onPeriod: (p: SetterPeriod) => void;
+  };
 }) {
   const typeChip =
     staffType !== undefined ? (
@@ -286,6 +518,9 @@ export function StaffDetail({
   );
   const tasksCard = <TasksCard staff={staff} tasks={tasks} loading={loading} />;
   const hoursCard = <HoursCard entries={entries} total={total} loading={loading} />;
+  const setterBlock = setter ? (
+    <SetterNumbers name={staff.display_name} data={setter.data} loading={setter.loading} period={setter.period} onPeriod={setter.onPeriod} />
+  ) : null;
 
   if (phone) {
     return (
@@ -331,9 +566,10 @@ export function StaffDetail({
           Delete
         </button>
         {banner}
+        {setterBlock}
         {contactCard}
         {tasksCard}
-        {hoursCard}
+        {setter ? null : hoursCard}
       </>
     );
   }
@@ -374,11 +610,16 @@ export function StaffDetail({
       </div>
       <div className="content" style={{ paddingTop: 16, overflow: "auto" }}>
         {banner}
+        {setterBlock}
         {contactCard}
-        <div className="pgrid2">
-          <div className="col">{tasksCard}</div>
-          <div className="col">{hoursCard}</div>
-        </div>
+        {setter ? (
+          tasksCard
+        ) : (
+          <div className="pgrid2">
+            <div className="col">{tasksCard}</div>
+            <div className="col">{hoursCard}</div>
+          </div>
+        )}
       </div>
     </>
   );

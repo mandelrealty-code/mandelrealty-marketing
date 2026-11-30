@@ -124,6 +124,13 @@ export async function notifyOperatorsNewLead(
   input: NewLeadNotifyInput,
   env: TwilioEnv,
 ): Promise<{ ok: boolean; sent: number; skipped?: string }> {
+  // Appointment setters: browser push + optional text. Independent of the operator SMS setting below.
+  try {
+    const { alertSettersNewLead } = await import("./setter/setterStore.js");
+    await alertSettersNewLead({ leadId: input.leadId, name: input.name, source: input.source, city: input.city });
+  } catch (err) {
+    console.error("[leadNotify] setter alerts", err);
+  }
   try {
     const settings = await getCrmSettings();
     if (!settings.lead_notify_sms_enabled) {

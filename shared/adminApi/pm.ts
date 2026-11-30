@@ -331,6 +331,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     if (req.method === "GET") {
+      // Setter numbers: partner/admin session only (checked above; staff cookies never reach here).
+      if (resource === "setter_stats" || resource === "setter_profile" || resource === "setter_not_called") {
+        const setter = await import("../setter/setterStore.js");
+        const period = setter.asPeriod(req.query.period);
+        if (resource === "setter_stats") return res.status(200).json(await setter.setterStats(period));
+        if (resource === "setter_not_called") return res.status(200).json(await setter.notCalledYet());
+        const staffUserId = typeof req.query.staff_user_id === "string" ? req.query.staff_user_id.trim() : "";
+        if (!staffUserId) return res.status(400).json({ error: "staff_user_id required." });
+        return res.status(200).json(await setter.setterProfile(staffUserId, period));
+      }
       if (resource === "clients") {
         const clients = await listPmClients();
         return res.status(200).json({ clients });
@@ -1952,6 +1962,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             return res.status(400).json({ error: "display_name required." });
           }
           const ROLE_EMAIL: Record<string, string> = {
+            appointment_setter: "Appointment setter",
             booker: "Booker",
             va: "VA — Back Office",
             onboarder: "Onboarder",
@@ -1961,7 +1972,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const staffType = staffTypeRaw.toLowerCase();
           if (!ROLE_EMAIL[staffType]) {
             return res.status(400).json({
-              error: "staff_type required (booker, va, onboarder, operations, or partner).",
+              error: "staff_type required (appointment_setter, booker, va, onboarder, operations, or partner).",
             });
           }
           const invited = await createOrRefreshStaffInvite({

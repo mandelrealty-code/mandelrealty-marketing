@@ -500,7 +500,9 @@ export type BookSlotInput = {
   leadName: string;
   leadEmail: string;
   leadPhone: string;
-  bookedBy: "booker" | "ai";
+  bookedBy: "booker" | "ai" | "setter";
+  /** Setter's display name, written to the lead's Booked by. */
+  bookedByName?: string;
 };
 
 export type BookSlotResult =
@@ -961,6 +963,80 @@ export async function bookCalendarSlot(
     };
   }
 
+  // One booking per slot across the AI texter, the CRM Booker button and setters: take a lock row in
+  // call_bookings (unique on call_start_iso) before checking, so two bookers can't both pass the checks.
+  const lock = await lockSlot(start.toISOString(), input.bookedBy);
+  if (!lock.ok) return { ok: false, error: lock.error };
+  try {
+    const taken = await slotAlreadyTaken(accessToken, start, end);
+    if (taken) return { ok: false, error: "That time was just booked. Pick another time." };
+    return await createBookingEvent(input, accessToken, start, end);
+  } finally {
+    await unlockSlot(start.toISOString());
+  }
+}
+
+const SLOT_LOCK_SOURCE = "crm-slot-lock";
+
+async function lockSlot(
+  startIso: string,
+  bookedBy: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const sb = getSupabaseAdmin();
+  if (!sb) return { ok: false, error: "Database is not configured." };
+  // A lock older than 2 minutes is from a crashed request; clear it so the slot isn't stuck.
+  await sb
+    .from("call_bookings")
+    .delete()
+    .eq("call_start_iso", startIso)
+    .eq("source", SLOT_LOCK_SOURCE)
+    .lt("created_at", new Date(Date.now() - 120_000).toISOString());
+  const { error } = await sb
+    .from("call_bookings")
+    .insert({ call_start_iso: startIso, name: bookedBy, source: SLOT_LOCK_SOURCE });
+  if (error) {
+    if (error.code === "23505" || /duplicate|unique/i.test(error.message)) {
+      return { ok: false, error: "That time was just booked. Pick another time." };
+    }
+    return { ok: false, error: error.message || "Could not reserve the time." };
+  }
+  return { ok: true };
+}
+
+async function unlockSlot(startIso: string): Promise<void> {
+  const sb = getSupabaseAdmin();
+  if (!sb) return;
+  await sb.from("call_bookings").delete().eq("call_start_iso", startIso).eq("source", SLOT_LOCK_SOURCE);
+}
+
+/** Booked in crm_bookings, or Ryan's calendar now has something in that window. */
+async function slotAlreadyTaken(accessToken: string, start: Date, end: Date): Promise<boolean> {
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data } = await sb.from("crm_bookings").select("id").eq("slot_start", start.toISOString()).limit(1);
+    if ((data ?? []).length) return true;
+  }
+  const config = await loadBookingConfig();
+  const bufferMs = config.bufferMinutes * 60_000;
+  try {
+    const events = await fetchCalendarEvents(
+      accessToken,
+      new Date(start.getTime() - 86_400_000),
+      new Date(end.getTime() + 86_400_000),
+    );
+    return slotBlockedByEvents(events, start.getTime(), end.getTime(), bufferMs);
+  } catch {
+    // Can't read the calendar: don't risk a double booking.
+    return true;
+  }
+}
+
+async function createBookingEvent(
+  input: BookSlotInput,
+  accessToken: string,
+  start: Date,
+  end: Date,
+): Promise<BookSlotResult> {
   const name = input.leadName.trim() || "there";
   const email = input.leadEmail.trim();
   const phone = input.leadPhone.trim();
@@ -1037,7 +1113,11 @@ export async function bookCalendarSlot(
   try {
     const { updateLeadCrm } = await import("./leadStore.js");
     await updateLeadCrm(input.leadId, {
-      bookedBy: input.bookedBy === "ai" ? "AI text" : "Booker",
+      bookedBy: input.bookedBy === "ai"
+          ? "AI text"
+          : input.bookedBy === "setter"
+            ? input.bookedByName?.trim() || "Setter"
+            : "Booker",
     });
   } catch {
     /* non-fatal */
