@@ -2,6 +2,7 @@
 
 import { BLOCK_DEFAULT, STAGES, advance, allTasksDone, assigneeFor, currentIndex, dueFor, flowFor, mondayOf, peopleFrom, requestChanges, scheduleFromTasks, toggleFlag, crmStage, leadEligibility, leadGaps, normalizeFee, LEAD_SOURCES, CONTRACT_LABEL, type StageStatus } from "./onboardingLogic.js";
 import { readFileSync } from "node:fs";
+import { gapsFrom, type Ctx, type CleanerData } from "./stageReadiness.js";
 
 function fail(label: string): never {
   throw new Error("Onboarding harness failed: " + label);
@@ -131,5 +132,41 @@ if (/financeit/i.test(engine)) fail("Financeit appeared");
 const store = readFileSync(new URL("./onboardingStore.ts", import.meta.url), "utf8");
 const addUnitBody = store.slice(store.indexOf("export async function addUnit"), store.indexOf("export class AlreadyOnboarding"));
 if (/notifyAssignees\(|sendTaskAssignedEmail|sendResendEmail|sendPartnerText/.test(addUnitBody)) fail("addUnit sends a notification");
+
+// The old task template is retired: new units get no tasks, nothing is emailed on assignment, Submit checks fields.
+if (/onboarding_tasks|onboarding_task_templates/.test(addUnitBody)) fail("addUnit still creates template tasks");
+const advanceBody = store.slice(store.indexOf("export async function advanceUnit"), store.indexOf("export async function archiveUnit"));
+if (/onboarding_tasks/.test(advanceBody)) fail("advancing still moves old task due dates");
+const submitBody = store.slice(store.indexOf("export async function submitStage"), store.indexOf("export async function skipStage"));
+if (/onboarding_tasks/.test(submitBody) || !/stageGaps\(/.test(submitBody)) fail("Submit stage still checks old tasks");
+if (/notifyAssignees\(\s*str/.test(store)) fail("a schedule reassignment still emails the assignee");
+const eng = readFileSync(new URL("../../src/pages/onboarding/engine.ts", import.meta.url), "utf8");
+if (/taskBits/.test(eng)) fail("Team Today still reads old tasks");
+if (/u\.tasks\.forEach\(t=>out\.push/.test(eng)) fail("Ctrl/Cmd K still lists old tasks as Steps");
+if (/\(u\.tasks\|\|\[\]\)\.find\(isAuditChecklistTask\)/.test(eng) || !/saveField\(u,'audit\.prog'/.test(eng)) fail("the audit auto-tick still uses the old task");
+
+const NOCLEANER: CleanerData = { intake: null, app: null, launch: null, review: null, golive: null, proc: null };
+const ctx = (sid: string, fields: Record<string, unknown> = {}, extra: Partial<Ctx> = {}): Ctx => ({
+  unitId: "u", sid, linked: false, fields, docTypes: new Set(), lines: [],
+  unit: { airbnb_url: "", hospitable_property_id: "", furniture: "", furniture_budget: null }, ...extra,
+});
+const v = (x: unknown) => ({ v: x });
+eq(gapsFrom(ctx("photo"), NOCLEANER), ["Shoot date", "Photographer", "Photos", "Edited and uploaded"], "empty Photography lists every field");
+eq(gapsFrom(ctx("photo", { "photo.shoot_date": v("2026-12-04"), "photo.photographer": v("[Photographer]"), "photo.link": v("https://example.com"), "photo.uploaded": v("2026-12-06") }), NOCLEANER), [], "filled Photography is ready");
+eq(gapsFrom(ctx("photo", { "photo.link": v("x"), "photo.uploaded": v("y"), "sec:photo:0": { na: true } }), NOCLEANER), [], "a Not applicable group doesn't count");
+eq(gapsFrom(ctx("audit"), NOCLEANER), ["Visit date", "Onboarder", "Audit report PDF"], "unlinked Audit skips Stravo rows and the review");
+eq(gapsFrom(ctx("audit", { "audit.visit_date": v("d"), "audit.visit_who": v("T"), "audit.prog": v("2026-11-20") }, { linked: true, docTypes: new Set(["field:audit.report"]) }),
+  { ...NOCLEANER, intake: { totalItems: 140, answeredItems: 140, sectionProgress: { a: { name: "Entry", total: 9, answered: 9 } } } as never }), [], "a finished audit is ready");
+eq(gapsFrom(ctx("audit", { "audit.visit_date": v("d"), "audit.visit_who": v("T") }, { linked: true, docTypes: new Set(["field:audit.report"]) }),
+  { ...NOCLEANER, intake: { totalItems: 140, answeredItems: 86, sectionProgress: { a: { name: "Entry", total: 9, answered: 3 } } } as never }), ["Audit progress", "Intake by room"], "an audit in progress isn't ready");
+const L = (ryan: boolean, price = 100) => ({ qty: 1, price, ryan, client: "pending" });
+eq(gapsFrom(ctx("furniture", {}, { docTypes: new Set(["field:furniture.ill", "field:furniture.report"]), lines: [L(true, 2000), L(true, 1500)], unit: { airbnb_url: "", hospitable_property_id: "", furniture: "client", furniture_budget: 3000 } }), NOCLEANER), ["Total vs budget"], "over budget blocks Furniture Plan");
+eq(gapsFrom(ctx("client", { "client.sent": v("2026-11-24") }, { docTypes: new Set(["field:client.plan"]), lines: [L(true), L(false)] }), NOCLEANER), ["Ryan’s line approvals"], "unapproved lines block Client Approval");
+eq(gapsFrom(ctx("procurement"), NOCLEANER), ["Orders and invoice"], "unlinked Procurement can't be ready");
+eq(gapsFrom(ctx("live", { "live.live_date": v("d"), "live.notified": v("d") }), NOCLEANER), ["Go-live check and sign-off", "Channels live"], "Live needs the sign-off and Airbnb done");
+eq(gapsFrom(ctx("software"), NOCLEANER).length, 8, "Software Setup needs all 8 platforms");
+eq(gapsFrom(ctx("install", { "install.cleaner": v("c"), "install.cleaner_contact": v("p"), "install.walk": v({ by: "S", date: "d" }) }), NOCLEANER), [], "unlinked Install: no pickup row, no Stravo rows");
+eq(gapsFrom(ctx("app", { "app.visit_date": v("d"), "app.visit_who": v("T"), "app.clips_rev": v({ by: "R", date: "d" }) }), NOCLEANER), [], "unlinked App Setup skips Stravo counts");
+eq(gapsFrom(ctx("benchmark", { "benchmark.source": v("s"), "benchmark.months": v([1, 2, 3]), "benchmark.confirmed": v({ by: "S", date: "d" }) }), NOCLEANER), ["12 monthly benchmarks"], "Benchmark needs all 12 months");
 
 console.log("Onboarding harness passed.");

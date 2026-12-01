@@ -2,15 +2,13 @@
 
 import { getSupabaseAdmin } from "../supabase.js";
 import { sendTaskAssignedEmail, type AssignedTask } from "../staffEmails.js";
+import { stageGaps } from "./stageReadiness.js";
 import { listStaffUsers } from "./staffUserStore.js";
 import { listPmTeamMembers } from "./teamStore.js";
 import { getLeadById, insertLead, listLeads, updateLeadCrm, type LeadRow } from "../leadStore.js";
 import {
   STAGES,
   advance,
-  allTasksDone,
-  assigneeFor,
-  dueFor,
   flowFor,
   mondayOf,
   peopleFrom,
@@ -21,7 +19,6 @@ import {
   leadEligibility,
   normalizeFee,
   type SchedItem,
-  type Stage,
   type StageStatus,
 } from "./onboardingLogic.js";
 
@@ -676,27 +673,7 @@ export async function addUnit(
     active,
   );
 
-  const { data: templates, error: te } = await db().from("onboarding_task_templates").select("*").order("sort", { ascending: true });
-  if (te) throw missing(te);
-  const activeSet = new Set(active);
-  const perStage: Record<string, number> = {};
-  const rows = ((templates ?? []) as { stage: Stage; label: string; default_type: string; sort: number }[])
-    .filter((t) => activeSet.has(t.stage))
-    .map((t) => {
-      const n = (perStage[t.stage] = (perStage[t.stage] ?? -1) + 1);
-      return {
-        unit_id: id,
-        stage: t.stage,
-        label: t.label,
-        assignee: assigneeFor(t.default_type, roster, assignee, t.label),
-        due_on: dueFor(startedOn, t.stage, n, active),
-        sort: t.sort,
-      };
-    });
-  if (rows.length) {
-    const { error: ie } = await db().from("onboarding_tasks").insert(rows);
-    if (ie) throw missing(ie);
-  }
+  /* No template tasks: every stage is filled-in fields (onboarding_unit_fields), not a checklist. */
   await logHistory(id, "Unit added", `${address} · ${plan || "no plan"}`);
   const contract = str(input.contractStatus) || "signed";
   if (contract !== "signed") await logHistory(id, "Started without a signed contract", contract === "sent" ? "Sent, awaiting signature" : "Not sent");
@@ -805,15 +782,6 @@ export async function advanceUnit(
       .update({ approved_at: new Date().toISOString(), approved_by: by })
       .eq("unit_id", unitId)
       .eq("stage", stageName);
-  }
-  // Apply next-stage due to open tasks so schedule / Team Today stay in sync with the chosen date
-  if (nextStage && nextDue) {
-    await db()
-      .from("onboarding_tasks")
-      .update({ due_on: nextDue })
-      .eq("unit_id", unitId)
-      .eq("stage", nextStage)
-      .eq("done", false);
   }
   const detail = live
     ? stageName
@@ -925,14 +893,15 @@ export async function requestChangesOnUnit(unitId: string, note?: string) {
   await logHistory(unitId, "Changes requested", detail);
 }
 
-/** The assignee says the stage is finished: it waits for a partner's approval. Only when every task of the stage is checked. */
+/** The assignee says the stage is finished: it waits for a partner's approval. Only when every required field of the
+ * stage is filled, by the same rules the one-screen view counts (stageReadiness.ts). */
 export async function submitStage(unitId: string) {
   const active = await activeStagesOf(unitId);
   const stages = await stagesOf(unitId, active);
   const i = stages.findIndex((s) => s !== "done");
   if (i < 0 || stages[i] !== "active") return;
-  const { data } = await db().from("onboarding_tasks").select("done, skipped").eq("unit_id", unitId).eq("stage", active[i]);
-  if (!allTasksDone((data ?? []) as { done: boolean; skipped?: boolean }[])) throw new Error("Check every task in this stage first.");
+  const gaps = await stageGaps(unitId, active[i]);
+  if (gaps.length) throw new Error(`Fill these first: ${gaps.join(", ")}.`);
   stages[i] = "submitted";
   await saveStages(unitId, stages, active);
   await logHistory(unitId, "Stage submitted", active[i]);
@@ -1160,7 +1129,6 @@ export async function updateScheduleItem(
   patch: { who?: string; start?: string; span?: number; time?: string; status?: string },
 ): Promise<Notified | null> {
   if (id.startsWith("t:")) {
-    const { data: before } = await db().from("onboarding_tasks").select("assignee, label, due_on, unit_id").eq("id", id.slice(2)).maybeSingle();
     const change: Record<string, unknown> = {};
     if (patch.who !== undefined) change.assignee = str(patch.who);
     if (patch.start) change.due_on = str(patch.start);
@@ -1171,13 +1139,7 @@ export async function updateScheduleItem(
     if (!Object.keys(change).length) return null;
     const { error } = await db().from("onboarding_tasks").update(change).eq("id", id.slice(2));
     if (error) throw missing(error);
-    const old = before as { assignee: string; label: string; due_on: string | null; unit_id: string } | null;
-    if (old && change.assignee !== undefined && str(change.assignee) && str(change.assignee) !== old.assignee) {
-      const { data: unit } = await db().from("onboarding_units").select("address").eq("id", old.unit_id).maybeSingle();
-      return notifyAssignees(str((unit as { address?: string } | null)?.address) || "a unit", {
-        [str(change.assignee)]: [{ label: old.label, due: str(change.start) || old.due_on || "" }],
-      });
-    }
+    /* No email on assignment: the assignee sees the unit in Onboarding. */
     return null;
   }
   const change: Record<string, unknown> = {};
