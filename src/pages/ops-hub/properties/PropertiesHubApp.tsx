@@ -24,6 +24,7 @@ import {
   editFormFrom,
   type AddPropertyForm,
   type AppLinksForm,
+  type DeleteImpact,
   type EditPropertyForm,
   type HospitableUnit,
 } from "./PropertySheets";
@@ -666,6 +667,24 @@ export function PropertiesHubApp({ route, setRoute, onModeChange, embedded = fal
         onSave={saveEdit}
         onDeactivate={() => setActive(false)}
         onReactivate={() => setActive(true)}
+        loadImpact={() =>
+          pmGet<{ impact: DeleteImpact }>("properties", { id: detail.id, impact: "1" }).then((r) => r.impact)
+        }
+        onDelete={(typed) => {
+          const name = detail.name;
+          void runOp(
+            { op: "delete", id: detail.id, confirm_name: typed },
+            {
+              ok: `${name} deleted`,
+              fail: "Could not delete.",
+              after: () => {
+                setSheet(null);
+                setDetail(null);
+                navOps({ opsTab: "properties" });
+              },
+            },
+          );
+        }}
       />
     );
   } else if (detail && sheet?.kind === "rate") {

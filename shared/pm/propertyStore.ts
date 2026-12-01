@@ -642,3 +642,62 @@ export async function removePropertyCover(propertyId: string): Promise<PmPropert
   if (!next) throw new Error("Cover removed but property could not reload.");
   return next;
 }
+
+/** What a property delete takes with it (rows that cascade), and grocery orders, which block it. */
+export type PropertyDeleteImpact = {
+  reservations: number;
+  expenses: number;
+  contracts: number;
+  commissionTerms: number;
+  reviews: number;
+  matFilings: number;
+  groceryOrders: number;
+};
+
+async function countFor(table: string, propertyId: string): Promise<number> {
+  const { count, error } = await db().from(table).select("id", { count: "exact", head: true }).eq("property_id", propertyId);
+  if (error) {
+    /* A table this install never created holds nothing to delete. */
+    if (/does not exist|schema cache|relation/i.test(error.message || "")) return 0;
+    throw error;
+  }
+  return count ?? 0;
+}
+
+export async function propertyDeleteImpact(propertyId: string): Promise<PropertyDeleteImpact> {
+  const [reservations, expenses, contracts, commissionTerms, reviews, matFilings, groceryOrders] = await Promise.all([
+    countFor("pm_reservations", propertyId),
+    countFor("pm_manual_expenses", propertyId),
+    countFor("pm_contracts", propertyId),
+    countFor("pm_commission_terms", propertyId),
+    countFor("pm_reviews", propertyId),
+    countFor("pm_mat_filings", propertyId),
+    countFor("grocery_orders", propertyId),
+  ]);
+  return { reservations, expenses, contracts, commissionTerms, reviews, matFilings, groceryOrders };
+}
+
+/**
+ * Permanently deletes a property. Only a paused property, only when the typed name matches, and never one with
+ * grocery orders. Its bookings, expenses, contracts, commission terms, reviews and MAT filings go with it (cascade);
+ * tasks keep existing without the property.
+ */
+export async function deletePmProperty(propertyId: string, typedName: string): Promise<{ name: string }> {
+  const { data, error } = await db().from("pm_properties").select("id, name, active, cover_image_path").eq("id", propertyId).maybeSingle();
+  if (error) throw error;
+  const row = data as { id: string; name: string; active: boolean | null; cover_image_path?: string | null } | null;
+  if (!row) throw new Error("Property not found.");
+  if (row.active !== false) throw new Error("Deactivate the property before deleting it.");
+  if (typedName.trim().toLowerCase() !== String(row.name || "").trim().toLowerCase()) {
+    throw new Error("Type the property name exactly to delete it.");
+  }
+  const impact = await propertyDeleteImpact(propertyId);
+  if (impact.groceryOrders > 0) {
+    throw new Error(`This property has ${impact.groceryOrders} grocery order${impact.groceryOrders === 1 ? "" : "s"}, so it can't be deleted. Keep it paused instead.`);
+  }
+  /* The cover photo lives in storage, not the row: remove it first so it isn't left behind. */
+  if (row.cover_image_path) await removePropertyCover(propertyId).catch(() => undefined);
+  const del = await db().from("pm_properties").delete().eq("id", propertyId);
+  if (del.error) throw del.error;
+  return { name: row.name };
+}

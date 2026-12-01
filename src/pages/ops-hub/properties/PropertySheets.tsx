@@ -585,6 +585,16 @@ export function editFormFrom(p: PropertyDetail, matRequired?: boolean): EditProp
   };
 }
 
+export type DeleteImpact = {
+  reservations: number;
+  expenses: number;
+  contracts: number;
+  commissionTerms: number;
+  reviews: number;
+  matFilings: number;
+  groceryOrders: number;
+};
+
 export function EditPropertySheet({
   phone,
   busy,
@@ -595,6 +605,8 @@ export function EditPropertySheet({
   onSave,
   onDeactivate,
   onReactivate,
+  onDelete,
+  loadImpact,
 }: {
   phone?: boolean;
   busy?: boolean;
@@ -605,9 +617,32 @@ export function EditPropertySheet({
   onSave: (form: EditPropertyForm) => void;
   onDeactivate: () => void;
   onReactivate: () => void;
+  /** Paused properties only: permanently delete, after the name is typed. */
+  onDelete?: (typedName: string) => void;
+  loadImpact?: () => Promise<DeleteImpact>;
 }) {
   const [form, setForm] = useState<EditPropertyForm>(initial);
   const [confirm, setConfirm] = useState(false);
+  const [del, setDel] = useState<{ impact: DeleteImpact | null; err: string; typed: string } | null>(null);
+  const openDelete = () => {
+    setDel({ impact: null, err: "", typed: "" });
+    loadImpact?.()
+      .then((impact) => setDel((d) => (d ? { ...d, impact } : d)))
+      .catch((e) => setDel((d) => (d ? { ...d, err: e instanceof Error ? e.message : "Could not check what is attached." } : d)));
+  };
+  const goesWith = del?.impact
+    ? ([
+        [del.impact.reservations, "booking"],
+        [del.impact.expenses, "expense"],
+        [del.impact.contracts, "contract"],
+        [del.impact.commissionTerms, "commission term"],
+        [del.impact.reviews, "review"],
+        [del.impact.matFilings, "MAT filing"],
+      ] as [number, string][])
+        .filter(([n]) => n > 0)
+        .map(([n, t]) => `${n} ${t}${n === 1 ? "" : "s"}`)
+    : [];
+  const nameOk = !!del && del.typed.trim().toLowerCase() === property.name.trim().toLowerCase();
   const active = property.active !== false;
   const set = <K extends keyof EditPropertyForm>(k: K, v: EditPropertyForm[K]) => setForm((f) => ({ ...f, [k]: v }));
   const ok = form.name.trim() && form.client_id;
@@ -702,6 +737,46 @@ export function EditPropertySheet({
             </div>
           </div>
         ) : null}
+        {del ? (
+          <div className="inconfirm">
+            <b>Delete {property.name} permanently?</b>
+            {del.err ? (
+              <div style={{ margin: "4px 0 10px" }}>{del.err}</div>
+            ) : !del.impact ? (
+              <div style={{ margin: "4px 0 10px" }}>Checking what is attached…</div>
+            ) : del.impact.groceryOrders > 0 ? (
+              <div style={{ margin: "4px 0 10px" }}>
+                It has {del.impact.groceryOrders} grocery order{del.impact.groceryOrders === 1 ? "" : "s"}, so it can't be deleted. Keep it paused instead.
+              </div>
+            ) : (
+              <>
+                <div style={{ margin: "4px 0 10px" }}>
+                  This can't be undone.{" "}
+                  {goesWith.length ? `It also deletes ${goesWith.join(", ")}.` : "Nothing else is attached to it."}
+                </div>
+                <Field label={`Type ${property.name} to confirm`}>
+                  <input
+                    className="input"
+                    disabled={busy}
+                    value={del.typed}
+                    autoComplete="off"
+                    onChange={(e) => setDel((d) => (d ? { ...d, typed: e.target.value } : d))}
+                  />
+                </Field>
+              </>
+            )}
+            <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+              <button type="button" className="btn sm" disabled={busy} onClick={() => setDel(null)}>
+                Cancel
+              </button>
+              {del.impact && del.impact.groceryOrders === 0 ? (
+                <button type="button" className="btn sm danger" disabled={busy || !nameOk} onClick={() => onDelete?.(del.typed)}>
+                  Delete permanently
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
       </SheetBody>
       <div className="mfoot" style={footStyle(phone, true)}>
         {active ? (
@@ -715,10 +790,17 @@ export function EditPropertySheet({
             Deactivate
           </button>
         ) : (
-          <button type="button" className="btn" disabled={busy} style={btnH(phone)} onClick={onReactivate}>
-            <Icon name="play" className="i sm" />
-            Reactivate
-          </button>
+          <span style={{ display: "flex", gap: 8, ...(phone ? { flexDirection: "column" as const } : {}) }}>
+            <button type="button" className="btn" disabled={busy} style={btnH(phone)} onClick={onReactivate}>
+              <Icon name="play" className="i sm" />
+              Reactivate
+            </button>
+            {onDelete ? (
+              <button type="button" className="btn dangerline" disabled={busy || !!del} style={btnH(phone)} onClick={openDelete}>
+                Delete
+              </button>
+            ) : null}
+          </span>
         )}
         <span style={{ display: "flex", gap: 8, ...(phone ? { flexDirection: "column-reverse" as const } : {}) }}>
           <button type="button" className="btn" disabled={busy} style={btnH(phone)} onClick={onClose}>

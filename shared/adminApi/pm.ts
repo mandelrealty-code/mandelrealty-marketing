@@ -139,6 +139,8 @@ import {
   changePmCommission,
   createPmProperty,
   getPmPropertyDetail,
+  propertyDeleteImpact,
+  deletePmProperty,
   getPropertyCoverUrl,
   importHospitableProperty,
   listLinkedHospitableIds,
@@ -355,6 +357,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           typeof req.query.client_id === "string" ? req.query.client_id.trim() : "";
         const propertyId =
           typeof req.query.id === "string" ? req.query.id.trim() : "";
+        if (propertyId && req.query.impact === "1") {
+          return res.status(200).json({ impact: await propertyDeleteImpact(propertyId) });
+        }
         if (propertyId) {
           const property = await getPmPropertyDetail(propertyId);
           if (!property) return res.status(404).json({ error: "Property not found." });
@@ -778,6 +783,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       if (resource === "properties") {
+        if (op === "delete") {
+          const id = str(body.id);
+          if (!id) return res.status(400).json({ error: "id required." });
+          return res.status(200).json({ deleted: await deletePmProperty(id, str(body.confirm_name)) });
+        }
         if (op === "create") {
           let hstBps: number | undefined;
           if (typeof body.hst_bps === "number") hstBps = body.hst_bps;
