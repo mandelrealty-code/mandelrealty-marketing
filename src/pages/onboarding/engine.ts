@@ -56,6 +56,16 @@ const WA_WELCOME_CSS = `
 .fgs .mgrid .input{min-width:0;height:36px}
 .fgs .furn{grid-column:auto;width:100%}
 .fgs .ihd{font-size:var(--t-sm);color:var(--ink2);margin:0 0 8px}
+/* stage tabs and phase strip markers (one-screen design): done, current, waiting for approval, preview */
+.stab .d{display:grid;place-items:center;color:#fff}
+.stab.past .d{width:14px;height:14px;background:oklch(0.55 0.13 155)}
+.stab.past .d svg{width:10px;height:10px;stroke-width:3}
+.stab.cur .d{width:8px;height:8px;background:oklch(0.6 0.14 65)}
+.stab.cur.wait .d{background:oklch(0.6 0.15 255)}
+.step.done .c{background:oklch(0.55 0.13 155)}
+.step.cur .c{border-color:oklch(0.6 0.14 65)}.step.cur .c::after{background:oklch(0.6 0.14 65)}
+.step.cur.wait .c{border-color:oklch(0.6 0.15 255)}.step.cur.wait .c::after{background:oklch(0.6 0.15 255)}
+.fgs .fpw{padding:4px 14px 14px;border-bottom:1px solid var(--line-2)}.fgs .fpw:last-child{border-bottom:0}
 .fgs .am{color:var(--amberink)}.fgs .rd{color:var(--redink)}
 .fgs .fs.c{background:var(--panel);color:var(--ink2)}
 .fgs .tagr.b{background:oklch(0.6 0.15 255 / .12);color:oklch(0.45 0.13 255)}
@@ -914,6 +924,20 @@ const FS = {
     {t:'Sent to client', f:[['sent','Sent to client','marked']]},
     {t:'Client response', f:[['resp','Owner report','owner'],['auth','Card authorized','owner']]},
   ],
+  procurement: [
+    {t:'Procurement', f:[['orders','Orders and invoice','panel',{panel:'procurement'}]]},
+  ],
+  install: [
+    {t:'Pickup from the office', f:[['pickup','Picked up','text',{ph:'What, who and when',when:u=>officeLines(u)>0}]]},
+    {t:'Install in the cleaner app', f:[['inst','Install status','stravo'],['refs','Reference photos','stravo']]},
+    {t:'First turnover', f:[['cleaner','Cleaner','person'],['cleaner_contact','Cleaner contact','text',{mode:'tel'}]]},
+    {t:'Final walkthrough', f:[['walk','Walkthrough','byDate']]},
+  ],
+  live: [
+    {t:'Go-live check', f:[['check','Go-live check and sign-off','panel',{panel:'golive'}]]},
+    {t:'Launch', f:[['live_date','Live date','date'],['channels','Channels live','calc'],['ical','iCal sync and first cleaning','stravo']]},
+    {t:'Client notified', f:[['notified','Go-live summary sent','marked']]},
+  ],
   photo: [
     {t:'Shoot', f:[['shoot_date','Shoot date','date'],['photographer','Photographer','person']]},
     {t:'Photos', f:[['link','Photos','link'],['uploaded','Edited and uploaded','date']]},
@@ -982,8 +1006,12 @@ function loadStravo(u){
 }
 
 /* Is one field answered? null = doesn't count (optional, or Stravo not loaded). */
+const fieldOn = (u,f) => !(f[3] && f[3].when) || f[3].when(u);
 function fieldFilled(u,sid,f){
   const [k,,t,o]=f; if(o&&o.opt) return null;
+  if(!fieldOn(u,f)) return null;
+  if(t==='panel') return null;   // counted by fieldUnits
+  if(t==='stravo' && LAUNCH_KEYS.includes(k)){ const d=launchOf(u,k); if(d===undefined) return false; return !d||d.na ? null : !!d.done; }
   if(t==='approval') return null;   // approving is the advance itself, so it never holds the stage back
   if(t==='upload') return fieldDocs(u,sid,k).length>0;
   if(t==='sourcing') return (u.lines||[]).length>0;
@@ -1000,6 +1028,7 @@ function fieldFilled(u,sid,f){
 }
 function fieldUnits(u,sid,f){
   if(f[2]==='platforms') return [PLATS.filter(p=>platDone(u,p)).length, PLATS.length];
+  if(f[2]==='panel') return panelUnits(u,f[3].panel);
   const r=fieldFilled(u,sid,f); return r===null ? null : [r?1:0,1];
 }
 function fieldCounts(u,sid){
@@ -1090,7 +1119,7 @@ function specById(u,id){
 /* ---------- a field stage's body ---------- */
 function groupHead(u,title,sid,i,count,ro){
   const meta=secMeta(u,sid,i);
-  if(((FS[sid]||[])[i]||{f:[]}).f.every(f=>f[2]==='approval')) ro=true;
+  if(((FS[sid]||[])[i]||{f:[]}).f.every(f=>f[2]==='approval'||f[2]==='panel')) ro=true;
   return `<div class="fgh"><b>${esc(title)}</b><span class="fgc">${meta.na?'Not applicable':count?`${count[0]}/${count[1]}`:''}</span><span class="fgr">${avatar(u.assignee,u,'sm')}${u.due?`<span class="due">${esc(fmt(u.due))}</span>`:''}${ro?'':`<button type="button" class="lnk mut" data-act="secNA" data-id="${u.id}" data-s="${sid}" data-i="${i}">${meta.na?'Undo':'Mark as not applicable'}</button>`}</span></div>`;
 }
 function groupNote(u,sid,i,ro){
@@ -1101,12 +1130,16 @@ function groupNote(u,sid,i,ro){
 function fieldStageHTML(u,sid,ro){
   if(sid==='app') loadStravo(u);
   if(sid==='audit') loadAuditOnce(u);
-  if(sid==='client') loadReview(u);
+  if(sid==='client'||sid==='procurement'||sid==='install'||sid==='live') loadReview(u);
+  if(sid==='install'||sid==='live') loadLaunch(u);
   return (FS[sid]||[]).map((g,i)=>{
+    if(!g.f.some(f=>fieldOn(u,f))) return '';
     const na=secMeta(u,sid,i).na;
     const us=g.f.map(f=>fieldUnits(u,sid,f)).filter(Boolean);
     const cnt=us.length?[us.reduce((a,x)=>a+x[0],0), us.reduce((a,x)=>a+x[1],0)]:null;
-    const rows = na ? '' : g.f.map(f=>{
+    const rows = na ? '' : g.f.filter(f=>fieldOn(u,f)).map(f=>{
+      if(f[2]==='panel') return panelRow(u,sid,f,ro);
+      if(f[2]==='stravo' && LAUNCH_KEYS.includes(f[0])) return launchRow(u,f);
       if(f[2]==='stravo') return f[0]==='prog'||f[0]==='rooms' ? auditRow(u,f) : stravoRow(u,f);
       if(f[2]==='platforms') return platformsHTML(u,ro);
       if(f[2]==='upload') return uploadRow(u,sid,f,ro);
@@ -1153,8 +1186,9 @@ function auditRow(u,f){
   const body = d===undefined ? `<span class="mut">Loading from Stravo…</span>`
     : d.na ? `<b class="mut">${esc(d.v)}</b>`
     : `${d.v?`<b>${esc(d.v)}</b>`:''}${d.pct!=null?pctBar(d.pct):''}${d.s?`<small>${esc(d.s)}</small>`:''}${d.rooms?`<span class="rooms">${d.rooms.map(([r,n,x])=>`<span class="rm"><span>${esc(r)}</span>${pctBar(x/n*100)}<span class="mut">${x}/${n}</span></span>`).join('')}</span>`:''}`;
-  const open = f[0]==='prog' && !(d&&d.na) ? `<button type="button" class="lnk" data-act="openUnitTab" data-tab="audit" data-id="${u.id}">Open audit ${ic('ext','xs')}</button>` : '';
-  return `<div class="fr"><span class="fl">${esc(f[1])}${FSTR}</span><span class="fv">${body}</span><span class="fa">${open}</span></div>`;
+  const isOpen = !!(ui.panelOpen||{})[`audit|${u.id}`];
+  const open = f[0]==='prog' && !(d&&d.na) ? `<button type="button" class="lnk" data-act="panelToggle" data-k="audit" data-id="${u.id}" aria-expanded="${isOpen}">${isOpen?'Hide full audit':'Open full audit'}</button>` : '';
+  return `<div class="fr"><span class="fl">${esc(f[1])}${FSTR}</span><span class="fv">${body}</span><span class="fa">${open}</span></div>${f[0]==='prog'&&isOpen?`<div class="fpw">${panelHolder(u,'audit')}</div>`:''}`;
 }
 
 /* Uploads live in the unit's documents, tagged "field:<stage>.<key>". */
@@ -1232,11 +1266,15 @@ function calcOf(u,sid,k){
     const ok=L.filter(l=>l.ryan).length, dec=L.filter(l=>l.client==='declined').length;
     return {v:`${ok} approved${dec?` · ${dec} declined`:''}`, s:`Of ${L.length} line${L.length===1?'':'s'}`, done:ok===L.length, link:1};
   }
+  if(sid==='live' && k==='channels'){
+    const L=[['Airbnb','airbnb'],['Booking.com','booking'],['VRBO','vrbo']].map(([n,id])=>[n,platDone(u,PLATS.find(p=>p[0]===id))]);
+    return {tags:L, s:'From Software Setup', done:L[0][1]};
+  }
   return {na:true};
 }
 function calcRow(u,sid,f,ro){
   const c=calcOf(u,sid,f[0]);
-  const body = c.empty ? `<span class="mut">${esc(c.empty)}</span>` : `<b class="${c.red?'rd':''}">${esc(c.v)}</b>${c.s?`<small class="${c.red?'rd':''}">${esc(c.s)}${c.link?` · <button type="button" class="lnk" style="min-height:0" data-act="lineOpen" data-id="${u.id}" aria-expanded="${ui.lineOpen===u.id}">${ui.lineOpen===u.id?'Hide line approvals':'Open line approvals'}</button>`:''}</small>`:''}`;
+  const body = c.tags ? `<span class="files">${c.tags.map(([n,ok])=>`<span class="tagr ${ok?'g':'n'}">${ok?ic('check','xs'):''}${esc(n)}${ok?'':' · not yet'}</span>`).join('')}</span><small>${esc(c.s)}</small>` : c.empty ? `<span class="mut">${esc(c.empty)}</span>` : `<b class="${c.red?'rd':''}">${esc(c.v)}</b>${c.s?`<small class="${c.red?'rd':''}">${esc(c.s)}${c.link?` · <button type="button" class="lnk" style="min-height:0" data-act="lineOpen" data-id="${u.id}" aria-expanded="${ui.lineOpen===u.id}">${ui.lineOpen===u.id?'Hide line approvals':'Open line approvals'}</button>`:''}</small>`:''}`;
   const extra = c.link && ui.lineOpen===u.id ? `<div class="srcw">${linesHTML(u,'client',ro)}</div>` : '';
   return `<div class="fr"><span class="fl">${esc(f[1])}${FCALC}</span><span class="fv">${body}</span><span class="fa"></span></div>${extra}`;
 }
@@ -1249,7 +1287,7 @@ function loadReview(u){
   if(r && (r.loading || Date.now()-r.at<60000)) return;
   ui.review[u.id]={...(r||{}), loading:true, at:Date.now()};
   Promise.resolve(host.get ? host.get({op:'unit_review', unitId:String(u.id)}) : null)
-    .then(x=>{ ui.review[u.id]={data:x&&x.review, at:Date.now()}; refreshStatus(u); renderPipeline(); })
+    .then(x=>{ ui.review[u.id]={data:x&&x.review, all:x, at:Date.now()}; refreshStatus(u); renderPipeline(); })
     .catch(()=>{ ui.review[u.id]={data:null, failed:true, at:Date.now()}; renderPipeline(); });
 }
 function ownerOf(u,k){
@@ -1272,7 +1310,72 @@ function ownerRow(u,f){
   const d=ownerOf(u,f[0]);
   const body = d===undefined ? `<span class="mut">Loading the owner report…</span>` : !d || !d.v ? `<span class="mut">Waiting on the client</span>`
     : d.na ? `<b class="mut">${esc(d.v)}</b>` : `<b>${esc(d.v)}</b>${d.s?`<small>${esc(d.s)}</small>`:''}`;
-  return `<div class="fr ${d&&d.done?'':'em'}"><span class="fl">${esc(f[1])}${FOR}</span><span class="fv">${body}</span><span class="fa"></span></div>`;
+  const isOpen = !!(ui.panelOpen||{})[`review|${u.id}`];
+  const open = f[0]==='resp' && (u.cleanerPropertyId||'').trim() ? `<button type="button" class="lnk" data-act="panelToggle" data-k="review" data-id="${u.id}" aria-expanded="${isOpen}">${isOpen?'Hide client review':'Open client review'}</button>` : '';
+  return `<div class="fr ${d&&d.done?'':'em'}"><span class="fl">${esc(f[1])}${FOR}</span><span class="fv">${body}</span><span class="fa">${open}</span></div>${f[0]==='resp'&&isOpen?`<div class="fpw">${panelHolder(u,'review')}</div>`:''}`;
+}
+
+
+/* ---------- slice 3: Procurement, Install, Live ---------- */
+const procOf = u => { const r=(ui.review||{})[u.id]; return r && r.all ? (r.all.procurement||null) : undefined; };
+const PROC_RANK = ['authorized','ordered','delivered','bought','received','installed','labelled'];
+const procAtLeast = (st,t) => !!st && PROC_RANK.indexOf(st) >= PROC_RANK.indexOf(t);
+const procInstalled = l => l.returnStatus!=='open' && (l.status==='labelled' || (l.status==='installed' && !l.needsLabel));
+const procReceived = l => l.onboarderToBuy ? !!l.boughtAt : procAtLeast(l.status,'received');
+/* Lines that went to the office instead of the unit need a pickup before install. */
+const officeLines = u => { const p=procOf(u); return p && p.lines ? p.lines.filter(l=>l.deliveredTo==='office').length : 0; };
+
+/* The old unit page sections, embedded: OnboardingApp moves a live React panel into this placeholder. */
+const panelHolder = (u,kind) => `<div class="fpanel" data-panel="${kind}|${esc(String(u.id))}" data-cpid="${esc(u.cleanerPropertyId||'')}" data-place="${esc(u.addr||'')}"></div>`;
+function panelUnits(u,kind){
+  if(!(u.cleanerPropertyId||'').trim()) return [0,1];
+  const r=(ui.review||{})[u.id]; if(!r || !r.all) return [0,1];
+  if(kind==='golive') return [r.all.golive && r.all.golive.signoff ? 1 : 0, 1];
+  const p=r.all.procurement; const L=(p&&p.lines)||[];
+  if(!L.length) return [0,1];
+  return [L.filter(procReceived).length, L.length];
+}
+function panelRow(u,sid,f,ro){
+  const view = SIDX[sid] > u.stage ? 'future' : 'now';
+  if(!(u.cleanerPropertyId||'').trim()) return `<div class="fr em"><span class="fl">${esc(f[1])}</span><span class="fv"><b class="mut">Link this unit to Stravo first</b></span><span class="fa"></span></div>`;
+  if(view==='future') return `<div class="fr em"><span class="fl">${esc(f[1])}</span><span class="fv"><span class="mut">Opens when ${esc(STAGES[SIDX[sid]].name)} starts</span></span><span class="fa"></span></div>`;
+  return `<div class="fpw">${panelHolder(u,f[3].panel)}</div>`;
+}
+
+/* Install and Live, from Stravo: install status (procurement lines), reference photos, iCal and the first cleaning task. */
+const LAUNCH_KEYS = ['inst','refs','ical'];
+function loadLaunch(u){
+  if(!(u.cleanerPropertyId||'').trim()) return;
+  ui.launch=ui.launch||{};
+  const r=ui.launch[u.id];
+  if(r && (r.loading || Date.now()-r.at<60000)) return;
+  ui.launch[u.id]={...(r||{}), loading:true, at:Date.now()};
+  Promise.resolve(host.get ? host.get({op:'unit_stravo', unitId:String(u.id), part:'launch'}) : null)
+    .then(x=>{ ui.launch[u.id]={data:x&&x.launch, at:Date.now()}; refreshStatus(u); renderPipeline(); })
+    .catch(()=>{ ui.launch[u.id]={data:null, failed:true, at:Date.now()}; renderPipeline(); });
+}
+function launchOf(u,k){
+  if(!(u.cleanerPropertyId||'').trim()) return {na:true, v:'Link this unit to Stravo first'};
+  if(k==='inst'){
+    const p=procOf(u); if(p===undefined) return undefined;
+    const L=(p&&p.lines)||[];
+    if(!L.length) return {na:true, v:'Nothing was bought for this unit'};
+    const n=L.filter(procInstalled).length, ret=L.filter(l=>l.returnStatus==='open');
+    return {v:`${n} of ${L.length} installed`, s:ret.length?`${ret.length} open return${ret.length===1?'':'s'}${ret.length===1&&ret[0].returnReason?`: ${ret[0].name}, ${ret[0].returnReason}`:''}`:'No open returns', warn:ret.length>0, pct:n<L.length?Math.round(n/L.length*100):null, done:n===L.length};
+  }
+  const r=(ui.launch||{})[u.id]; if(!r || (!r.data && !r.failed)) return undefined;
+  if(!r.data) return {na:true, v:'Could not load from Stravo'};
+  const d=r.data;
+  if(k==='refs') return d.refPhotos==null ? {na:true, v:'Could not count reference photos'} : {v:`${d.refPhotos} reference photo${d.refPhotos===1?'':'s'}`, done:d.refPhotos>0};
+  const ch=d.icalChannels||[], t=d.firstTask;
+  return {v:ch.length?`iCal connected · ${ch.join(', ')}`:'No iCal feed yet', s:t?`First cleaning task ${shortDate(t.date)}${t.cleaner?` · ${t.cleaner}`:''}`:'No cleaning task yet', done:ch.length>0 && !!t};
+}
+function launchRow(u,f){
+  const d=launchOf(u,f[0]);
+  const body = d===undefined ? `<span class="mut">Loading from Stravo…</span>`
+    : d.na ? `<b class="mut">${esc(d.v)}</b>`
+    : `<b class="${d.warn?'am':''}">${esc(d.v)}</b>${d.pct!=null?pctBar(d.pct):''}${d.s?`<small class="${d.warn?'am':''}">${esc(d.s)}</small>`:''}`;
+  return `<div class="fr"><span class="fl">${esc(f[1])}${FSTR}</span><span class="fv">${body}</span><span class="fa"></span></div>`;
 }
 
 /* ---------- Handoff: every current field, in field rows ---------- */
@@ -1394,6 +1497,7 @@ function fieldAction(a,u){
   if(act==='srcOpen'){ ui.srcAdd=u.id; renderPipeline(); const el=[...root.querySelectorAll('[data-srcadd] [data-k=sRoom]')].find(x=>x.offsetParent!==null); el&&el.focus(); return true; }
   if(act==='srcCancel'){ ui.srcAdd=null; renderPipeline(); return true; }
   if(act==='srcSave'){ srcSave(a.closest('[data-srcadd]'),u); return true; }
+  if(act==='panelToggle'){ ui.panelOpen=ui.panelOpen||{}; const k=`${a.dataset.k}|${u.id}`; ui.panelOpen[k]=!ui.panelOpen[k]; renderPipeline(); return true; }
   if(act==='lineOpen'){ ui.lineOpen = ui.lineOpen===u.id ? null : u.id; renderPipeline(); return true; }
   if(act==='secNoteOpen'){ ui.fnote=`${u.id}|${a.dataset.s}:${a.dataset.i}`; renderPipeline(); const t=root.querySelector(`[data-k="secNote"][data-id="${u.id}"][data-s="${a.dataset.s}"][data-i="${a.dataset.i}"]`); t&&t.focus(); return true; }
   return false;
@@ -1507,7 +1611,7 @@ function phasesHTML(u){
       const s=STAGES[SIDX[id]];
       if(!act.includes(id)) return `<div class="step skip" aria-disabled="true" title="${s.name} — skipped on ${esc(u.plan)}${u.furniture&&u.furniture!=='none'?'':' (no furniture program)'}"><span class="c"></span><span class="lbl">${s.name}</span></div>`;
       if(isSkipped(u,id)) return `<button type="button" class="step skip na" data-act="unskip" data-id="${u.id}" data-s="${id}" title="${s.name} — click to undo skip"><span class="c"></span><span class="lbl">${s.name}</span></button>`;
-      const pos=act.indexOf(id), cls=pos<curPos?'done':id===cur?'cur':'';
+      const pos=act.indexOf(id), cls=pos<curPos?'done':id===cur?(u.status.k==='waiting'?'cur wait':'cur'):'';
       const note = id==='app' && u.plan==='Essentials' ? '<span class="meta" style="display:block">messaging only</span>' : '';
       return `<div class="step ${cls}" style="--sc:${s.c}"><span class="c">${pos<curPos?ic('check'):''}</span>${s.name}${note}</div>`;
     }).join('')}</div></div>`;
@@ -1626,18 +1730,12 @@ function stageTabs(u, sel){
   const act=getActiveStages(u), cur=STAGES[u.stage].id, curPos=act.indexOf(cur), live=u.status.k==='done';
   return `<div class="stabs" role="tablist" aria-label="Stages"><button class="stab ho ${sel==='handoff'?'sel':''}" role="tab" aria-selected="${sel==='handoff'}" data-act="tab" data-id="${u.id}" data-s="handoff" style="--sc:var(--ink)">${ic('clip','sm')}Handoff</button>${act.map((id,pos)=>{
     const st=STAGES[SIDX[id]];
-    let state = pos<curPos || (live && id===cur) ? 'past' : id===cur ? 'cur' : 'future';
-    let mark = state==='past' ? ' ✓' : state==='cur' ? ' →' : '';
-    if(isSkipped(u,id)){ mark = id===cur ? ' · N/A →' : ' · N/A'; state += ' na'; }
-    return `<button class="stab ${state} ${id===sel?'sel':''}" role="tab" aria-selected="${id===sel}" data-act="tab" data-id="${u.id}" data-s="${id}" style="--sc:${st.c}"><i class="d"></i>${st.name}${mark}</button>`;
+    let state = pos<curPos || (live && id===cur) ? 'past' : id===cur ? (u.status.k==='waiting'?'cur wait':'cur') : 'future';
+    let mark = '';
+    if(isSkipped(u,id)){ mark = ' · N/A'; state += ' na'; }
+    const title = state.startsWith('past') ? 'Complete' : state==='cur wait' ? 'Waiting for approval' : state.startsWith('cur') ? 'Current stage' : 'Preview';
+    return `<button class="stab ${state} ${id===sel?'sel':''}" role="tab" aria-selected="${id===sel}" title="${title}" data-act="tab" data-id="${u.id}" data-s="${id}" style="--sc:${st.c}"><i class="d">${state.startsWith('past')?ic('check'):''}</i>${st.name}${mark}</button>`;
   }).join('')}</div>`;
-}
-/* What the unit page overlay (OnboardingApp → UnitPage) needs for its header. */
-function unitTarget(u, tab){
-  const act=getActiveStages(u);
-  return { unitId:String(u.id), cleanerPropertyId:u.cleanerPropertyId||'', address:u.addr||u.address||'', tab,
-    type:formatType(u.type||''), owner:u.owner&&u.owner!=='—'?u.owner:'', plan:u.plan||'',
-    step:`Step ${act.indexOf(STAGES[u.stage].id)+1} of ${act.length}` };
 }
 function auditAgo(at){
   if(!at) return '';
@@ -1933,10 +2031,7 @@ function detailHTML(u){
   const stageNote = selId==='photo' ? ' · Ryan shoots the final photos' : '';
   const deliverPills = selId==='procurement' ? `<div class="delivrow"><span class="meta">Deliver to:</span>${[['unit','Unit address'],['ryan',"Ryan's address"],['shane',"Shane's address"]].map(([k,t])=>{ const on=(u.deliverTo||'unit')===k;
       return view==='past' ? (on?`<span class="dpill on">${t}</span>`:'') : `<button class="dpill ${on?'on':''}" data-act="deliverTo" data-v="${k}" data-id="${u.id}" aria-pressed="${on}">${t}</button>`; }).join('')}</div>` : '';
-  const stageSub = selId==='client' ? `<button class="hilink" data-act="openUnitTab" data-tab="review" data-id="${u.id}">${ic('clip','sm')}Open client review →</button>`
-    : selId==='live' ? `<button class="hilink" data-act="openUnitTab" data-tab="golive" data-id="${u.id}">${ic('check','sm')}Open go-live check →</button>`
-    : selId==='procurement' ? `<button class="hilink" data-act="openUnitTab" data-tab="procurement" data-id="${u.id}">${ic('clip','sm')}Open procurement →</button>`
-    : selId==='app' ? `<span class="stagenote">Onboarder's second visit to the property · ${appLink()}</span>`
+  const stageSub = selId==='app' ? `<span class="stagenote">Onboarder's second visit to the property · ${appLink()}</span>`
     : selId==='furniture' ? `${u.furniture==='client'?`<span class="stagenote">Client budget: ${money(u.furnitureBudget||0)}</span>`:''}${u.docs.some(d=>/floor[\s_-]?plan|magicplan/i.test(d.name))
           ? `<button class="hilink" data-act="toDocs" data-id="${u.id}">${ic('file','sm')}Floor plan available in Docs →</button>`
           : `<span class="warnline">${ic('alert','sm')}No floor plan on file — upload in Docs before sourcing</span>`}`
@@ -2089,6 +2184,7 @@ function renderFilters(){
     (any?`<button class="linkbtn fclear" data-act="clearFilters">Clear filters</button><span class="meta">${filteredUnits().length} of ${units.length} units</span>`:'');
 }
 function renderPipeline(){
+  host.panels?.save();
   renderFilters();
   const shown = filteredUnits();
   units.forEach(u=>{ const sid=STAGES[u.stage].id; u.notes.forEach(n=>{ if(!n.stage) n.stage=sid; }); u.docs.forEach(d=>{ if(!d.stage) d.stage=sid; }); });
@@ -2130,6 +2226,7 @@ function renderPipeline(){
   }).join('').replace(/name="(ho\w+)"/g,'name="m-$1"');
   const oldModal=root.querySelector('.audit-modal-scrim'); if(oldModal) oldModal.remove();
   if(ui.stravoModal) root.insertAdjacentHTML('beforeend', stravoModalHTML());
+  host.panels?.place(root);
 }
 function toggleRow(id){ ui.open.has(id)?ui.open.delete(id):ui.open.add(id); renderPipeline(); }
 
@@ -2277,12 +2374,8 @@ root.addEventListener('click', e=>{
         return;
       }
       case 'auditViewAll': {
-        // Opens the full Intake progress page (Intake_Progress.html) over Onboarding.
-        const vu=units.find(x=>String(x.id)===String(id));
-        if(vu && host.openIntake){
-          host.openIntake(unitTarget(vu, 'audit'));
-          return;
-        }
+        // The full audit (Intake progress) now opens inside the Audit stage tab.
+        if(host.panels){ ui.panelOpen=ui.panelOpen||{}; ui.panelOpen[`audit|${id}`]=true; ui.tab[id]='audit'; ui.open.add(id); renderPipeline(); return; }
         ui.auditExp[id]=true;
         loadAuditIntake(id);
         toast('Showing latest intake activity');
@@ -2322,9 +2415,10 @@ root.addEventListener('click', e=>{
       case 'deliverTo': u.deliverTo=a.dataset.v; act('update_unit', { unit_id: u.id, deliver_to: a.dataset.v }); toast(`Deliveries go to ${a.textContent}`); return;
       case 'clearFilters': ui.f={stage:'',who:'',plan:'',attn:false,q:''}; renderPipeline(); return;
       case 'openUnitTab': {
-        // Client review / Go-live check pages, over Onboarding (same overlay as Intake progress).
-        const vu=units.find(x=>String(x.id)===String(id));
-        if(vu && host.openIntake) host.openIntake(unitTarget(vu, ['golive','procurement','audit'].includes(a.dataset.tab)?a.dataset.tab:'review'));
+        // The old unit page's tabs are now stage tabs: Audit, Client Approval, Procurement, Live.
+        const t=a.dataset.tab, sid={audit:'audit',review:'client',procurement:'procurement',golive:'live'}[t]||'client';
+        ui.panelOpen=ui.panelOpen||{}; if(t==='audit'||t==='review') ui.panelOpen[`${t}|${id}`]=true;
+        ui.tab[id]=sid; ui.open.add(id); renderPipeline();
         return;
       }
       case 'toDocs': root.querySelector(`.tablebox #docs-${id}, [data-card="${id}"] #docs-${id}`)?.scrollIntoView({behavior:'smooth',block:'center'}); return;
@@ -2552,6 +2646,8 @@ root.addEventListener('input', e=>{
     }, 250);
   }
 });
+root.addEventListener('onb-reload', ()=>{ Object.values(ui.review||{}).forEach(r=>{ r.at=0; }); host.load().then(reload); });
+root.addEventListener('onb-tab', e=>{ const d=e.detail||{}; if(!d.unitId) return; ui.tab[d.unitId]=d.stage; renderPipeline(); });
 root.addEventListener('change', e=>{
   const t=e.target;
   if(t.dataset && t.dataset.k==='fUp'){ const u=unitById(t.dataset.id); if(u) uploadFieldFiles(u, t.dataset.f, [...t.files], t); return; }

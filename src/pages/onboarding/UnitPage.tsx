@@ -1,15 +1,13 @@
 /**
- * Onboarding unit page, opened over Onboarding: Audit (Intake progress), Client review
- * (mrg-onboarding-client-review-tab.html) and Go-live check (mrg-onboarding-go-live-check.html).
+ * Client review (mrg-onboarding-client-review-tab.html) and Go-live check (mrg-onboarding-go-live-check.html), shown
+ * inside the Onboarding stage tabs by stagePanels.tsx. The separate unit page is gone (one screen per unit).
  *
  * Real data only. The owner report is read from the cleaner Supabase by the admin server (service key stays server-side);
  * go-live ticks and the sign-off are stored in the admin Supabase. Nothing here sends anything to the client.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { pmGet, pmPost } from "../clients/api";
-import IntakeProgress from "./IntakeProgress";
-import ProcurementTab from "./ProcurementTab";
-import { isInstalled, type ProcurementPayload } from "../../../shared/pm/procurementParts";
+import { pmPost } from "../clients/api";
+import type { ProcurementPayload } from "../../../shared/pm/procurementParts";
 import {
   allPartsOk,
   partAOk,
@@ -39,7 +37,7 @@ export type UnitTarget = {
 type Laundry = { washer: "yes" | "no" | null; dryer: "yes" | "no" | null; at: string | null };
 type Review = { linked: boolean; address: string; report: ReviewReport | null; items: ReviewItem[]; laundry: Laundry | null; setupError: string | null };
 type GoLive = { ticks: Record<string, GoLiveTick>; signoff: { by: string; at: string } | null; setupError: string | null };
-type Data = { review: Review; golive: GoLive; procurement?: ProcurementPayload; me: string };
+export type Data = { review: Review; golive: GoLive; procurement?: ProcurementPayload; me: string };
 
 /* ---------- icons (the designs' line set) ---------- */
 const P: Record<string, string> = {
@@ -63,12 +61,6 @@ const Ic = ({ n, c = "" }: { n: keyof typeof P; c?: string }) => (
 
 /* chips use the designs' tone(h, c) */
 const tone = (h: number, c: number) => ({ background: `oklch(0.6 ${c} ${h} / 0.15)`, color: `oklch(0.45 ${c * 0.9} ${h})` });
-const PLAN_TONE: Record<string, [number, number]> = { Standard: [255, 0.14], "Full Service": [300, 0.14], Growth: [155, 0.13], Essentials: [270, 0.02] };
-const Chip = ({ t, h, c }: { t: string; h: number; c: number }) => (
-  <span className="chip" style={tone(h, c)}>
-    {t}
-  </span>
-);
 
 /* ---------- formatting ---------- */
 const money = (n: number) => "$" + n.toFixed(2);
@@ -89,7 +81,7 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const REASON: Record<string, string> = { missing: "Missing", broken: "Broken", damaged: "Damaged", needs_repair: "Needs repair" };
 const reasonText = (i: ReviewItem) => (i.reason === "short" ? `Short by ${i.shortBy ?? ""}`.trim() : REASON[i.reason] ?? i.reason);
 
-function useToast(): [ReactNode, (m: string) => void] {
+export function useToast(): [ReactNode, (m: string) => void] {
   const [msg, setMsg] = useState("");
   const [show, setShow] = useState(false);
   const t = useRef<number | undefined>(undefined);
@@ -113,140 +105,9 @@ async function act<T extends Record<string, unknown>>(op: string, body: Record<s
 }
 
 /* =====================================================================================================
-   Page
-   ===================================================================================================== */
-export default function UnitPage({
-  target,
-  onClose,
-  onOpenLead,
-}: {
-  target: UnitTarget;
-  onClose: () => void;
-  onOpenLead: (id: string) => void;
-}) {
-  const [tab, setTab] = useState<UnitTab>(target.tab ?? "audit");
-  const [data, setData] = useState<Data | null>(null);
-  const [loadErr, setLoadErr] = useState("");
-  const [toastEl, toast] = useToast();
-
-  const load = useCallback(async () => {
-    try {
-      const d = await pmGet<Data>("onboarding", { op: "unit_review", unitId: target.unitId });
-      setData(d);
-      setLoadErr("");
-    } catch (e) {
-      setLoadErr(e instanceof Error ? e.message : "Could not load the client review.");
-    }
-  }, [target.unitId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-  /* Refresh while a review tab is open so a client's answers show up without reloading. */
-  useEffect(() => {
-    if (tab === "audit") return;
-    const id = window.setInterval(() => {
-      if (document.visibilityState === "visible") void load();
-    }, 20000);
-    return () => window.clearInterval(id);
-  }, [tab, load]);
-
-  const review = data?.review;
-  const report = review?.report ?? null;
-  const essentials = review?.items.filter((i) => i.isEssential) ?? [];
-  const reviewDone = !!report && (RESPONDED.includes(report.status) || essentials.length === 0);
-  const live = data?.golive.signoff;
-
-  /* Step 2B: procurement is "in the flow" once the client authorized and there are Buy lines. */
-  const procLines = data?.procurement?.lines ?? [];
-  const procOn = !!data?.procurement?.report?.ccAuthorized && procLines.length > 0;
-  const procDone = procOn && procLines.every(isInstalled);
-  const tabs: [UnitTab, string, string][] = [
-    ["audit", "Audit", ""],
-    ["review", "Client review", reviewDone ? "✓" : ""],
-    ["procurement", "Procurement", procDone ? "✓" : ""],
-    ["golive", "Go-live check", live ? "✓" : procOn && !procDone ? "lock" : ""],
-  ];
-  const plan = target.plan && PLAN_TONE[target.plan];
-  const statusChip =
-    tab === "review" ? <Chip t="Client review" h={255} c={0.14} /> : tab === "procurement" ? <Chip t="Procurement" h={255} c={0.14} /> : tab === "golive" ? <Chip t="Go-live check" h={185} c={0.11} /> : <Chip t="Audit" h={65} c={0.14} />;
-
-  return (
-    <div
-      className="urv"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${target.address || "Unit"} · ${tabs.find((t) => t[0] === tab)?.[1]}`}
-      style={tab === "audit" ? { background: "#f2f2ef" } : undefined}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !document.querySelector(".urv .scrim")) onClose();
-      }}
-    >
-      <div className="uhead">
-        <div>
-          <div className="crumb">
-            <button type="button" onClick={onClose} autoFocus>
-              <Ic n="back" c="xs" />
-              Onboarding
-            </button>
-            <span>/</span>
-            <b>{target.address || "Unit"}</b>
-          </div>
-          <h1>{target.address || "Unit"}</h1>
-          <div className="umeta">
-            {[target.type, target.owner].filter(Boolean).join(" · ")}
-            {plan ? <Chip t={target.plan!} h={plan[0]} c={plan[1]} /> : null}
-          </div>
-        </div>
-        <div className="umeta">
-          {statusChip} {target.step || ""}
-        </div>
-      </div>
-      <div className="tabs" role="tablist" aria-label="Unit sections">
-        {tabs.map(([k, t, n]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
-            {t}
-            {n === "lock" ? (
-              <span className="lk" title="Opens fully when every line is installed">
-                <Ic n="lock2" c="xs" />
-              </span>
-            ) : n ? (
-              <span className="tn">{n}</span>
-            ) : null}
-          </button>
-        ))}
-      </div>
-      <div className="content">
-        {tab === "audit" ? (
-          <IntakeProgress
-            unitId={target.unitId}
-            cleanerPropertyId={target.cleanerPropertyId}
-            address={target.address}
-            onOpenLead={onOpenLead}
-          />
-        ) : loadErr && !data ? (
-          <div className="msg err" role="alert">
-            {loadErr}
-          </div>
-        ) : !data ? (
-          <div className="msg">Loading…</div>
-        ) : tab === "procurement" ? (
-          <ProcurementTab proc={data.procurement} unitId={target.unitId} reload={load} toast={toast} />
-        ) : tab === "review" ? (
-          <ClientReview data={data} unitId={target.unitId} reload={load} toast={toast} goLive={() => setTab("golive")} />
-        ) : (
-          <GoLiveCheck data={data} unitId={target.unitId} address={target.address} reload={load} toast={toast} setData={setData} />
-        )}
-      </div>
-      {toastEl}
-    </div>
-  );
-}
-
-/* =====================================================================================================
    Client review
    ===================================================================================================== */
-function ClientReview({
+export function ClientReview({
   data,
   unitId,
   reload,
@@ -853,7 +714,7 @@ function WaiveModal({ item, onClose, onDone }: { item: ReviewItem; onClose: () =
 type Row = { t: "be"; key: string; label: string } | { t: "a"; key: string; row: PartARow };
 type PartView = { k: string; t: string; own: "o" | "p" | "op"; groups: [string | null, Row[]][] };
 
-function GoLiveCheck({
+export function GoLiveCheck({
   data,
   unitId,
   address,

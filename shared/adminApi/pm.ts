@@ -41,7 +41,7 @@ import {
 } from "../pm/intakeProgress.js";
 import { getClientReview, getGoLive, markReviewSent, setGoLiveTick, signOffGoLive, waiveReviewItem } from "../pm/ownerReview.js";
 import { getProcurement, procurementAction } from "../pm/procurement.js";
-import { appSetupCounts } from "../pm/unitStravo.js";
+import { appSetupCounts, launchInfo } from "../pm/unitStravo.js";
 import { torontoToday } from "../copilot/time.js";
 import { boardAction, boardOpen, boardPayload, TasksNotReady } from "../copilot/taskBoardApi.js";
 import {
@@ -645,6 +645,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (op === "unit_stravo") {
           const unitId = typeof req.query.unitId === "string" ? req.query.unitId.trim() : "";
           if (!unitId) return res.status(400).json({ error: "unitId required." });
+          if (req.query.part === "launch") return res.status(200).json({ launch: await launchInfo(unitId) });
           return res.status(200).json({ app: await appSetupCounts(unitId) });
         }
         if (op === "search_stravo_properties") {

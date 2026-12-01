@@ -2,7 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import type { AdminProductMode } from "../clients/mode";
 import { pmGet, pmPost } from "../clients/api";
 import { mountOnboarding, ONBOARDING_CSS } from "./engine";
-import UnitPage, { type UnitTarget } from "./UnitPage";
+import { createStagePanels } from "./stagePanels";
+import UNIT_CSS from "./unitPage.css?inline";
+import PROC_CSS from "./procurement.css?inline";
+
+/* The old unit page's sections now sit inside the stage tabs: no overlay, no own scroll, the page's background. */
+const PANEL_CSS = `
+.urv.urv-embed{position:static;inset:auto;z-index:auto;overflow:visible;background:transparent;font-size:var(--t-base)}
+.urv.urv-embed .msg{padding:14px 0;color:var(--muted);font-size:var(--t-sm)}
+.urv.urv-embed .msg.err{color:var(--redink)}
+.urv.urv-embed table{min-width:0}
+[data-panel]{margin-top:10px}
+`;
 
 /**
  * Onboarding, built from the design file as it was drawn (markup, colours and phone layout), with the units, tasks and
@@ -60,8 +71,6 @@ export default function OnboardingApp({
 }) {
   const holder = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
-  /** The unit page (Audit / Client review / Go-live check), opened over Onboarding from a unit's stage. */
-  const [intake, setIntake] = useState<UnitTarget | null>(null);
   const [note, setNote] = useState("");
   const warnedPlaces = useRef(false);
   const [ready, setReady] = useState(false);
@@ -82,6 +91,7 @@ export default function OnboardingApp({
     document.title = "Onboarding | Mandel Realty Group";
     let cancelled = false;
     let mounted: { destroy: () => void } | null = null;
+    const panels = createStagePanels({ onOpenLead: (id) => leadRef.current?.(id) });
     const load = () => pmGet<Data>("onboarding");
     load()
       .then((data) => {
@@ -89,7 +99,7 @@ export default function OnboardingApp({
         const shadow = holder.current.shadowRoot ?? holder.current.attachShadow({ mode: "open" });
         shadow.innerHTML = "";
         const style = document.createElement("style");
-        style.textContent = ONBOARDING_CSS;
+        style.textContent = ONBOARDING_CSS + UNIT_CSS + PROC_CSS + PANEL_CSS;
         const root = document.createElement("div");
         root.className = embedded ? "onb embed" : "onb";
         shadow.append(style, root);
@@ -101,7 +111,7 @@ export default function OnboardingApp({
           go: (mode: string, patch?: Record<string, unknown>) =>
             modeRef.current(mode as AdminProductMode, patch as Parameters<typeof modeRef.current>[1]),
           openLead: (id: string) => leadRef.current?.(id),
-          openIntake: (target: UnitTarget) => setIntake(target),
+          panels: { save: () => panels.save(shadow), place: (scope: ParentNode) => panels.place(scope) },
           openCrmLeadForm: () => newLeadRef.current?.(),
           open: takeOpenRequest(),
           onError: (e: unknown) => setError(e instanceof Error ? e.message : "That did not work."),
@@ -122,6 +132,7 @@ export default function OnboardingApp({
     return () => {
       cancelled = true;
       mounted?.destroy();
+      panels.destroy();
     };
   }, []);
 
@@ -151,17 +162,6 @@ export default function OnboardingApp({
       ) : null}
       {!ready && !error ? <div style={{ padding: 24, fontFamily: "Inter, system-ui, sans-serif", color: "#6b6b66" }}>Loading Onboarding…</div> : null}
       <div ref={holder} style={{ flex: 1, minHeight: 0, height: "100%" }} />
-      {intake ? (
-        <UnitPage
-          key={`${intake.unitId}:${intake.tab ?? "audit"}`}
-          target={intake}
-          onClose={() => setIntake(null)}
-          onOpenLead={(id) => {
-            setIntake(null);
-            leadRef.current?.(id);
-          }}
-        />
-      ) : null}
     </div>
   );
 }
