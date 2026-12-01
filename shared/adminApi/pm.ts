@@ -1722,6 +1722,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const made = await addOnboardingLineItem(unit, {
             item: str(body.item),
             room: str(body.room) || undefined,
+            store: str(body.store) || undefined,
             qty: typeof body.qty === "number" ? body.qty : undefined,
             price: typeof body.price === "number" ? body.price : undefined,
             ryan: body.ryan === true,
@@ -1737,6 +1738,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             deliver: body.deliver !== undefined ? str(body.deliver) : undefined,
             item: body.item !== undefined ? str(body.item) : undefined,
             room: body.room !== undefined ? str(body.room) : undefined,
+            store: body.store !== undefined ? str(body.store) : undefined,
             qty: typeof body.qty === "number" ? body.qty : undefined,
             price: typeof body.price === "number" ? body.price : undefined,
           });

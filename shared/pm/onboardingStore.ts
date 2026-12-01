@@ -140,6 +140,7 @@ export type LineItem = {
   id: string;
   item: string;
   room: string;
+  store: string;
   qty: number;
   price: number;
   ryan: boolean;
@@ -342,6 +343,7 @@ export async function onboardingSnapshot(today: string): Promise<OnboardingSnaps
       id: String(row.id),
       item: str(row.item),
       room: str(row.room),
+      store: String(row.store ?? ""),
       qty: Math.max(1, Number(row.qty) || 1),
       price: Number(row.price) || 0,
       ryan: row.ryan_ok === true,
@@ -837,7 +839,7 @@ export async function archiveUnit(unitId: string, by?: string) {
 
 export async function addLineItem(
   unitId: string,
-  input: { item: string; room?: string; qty?: number; price?: number; ryan?: boolean; client?: string; deliver?: string },
+  input: { item: string; room?: string; store?: string; qty?: number; price?: number; ryan?: boolean; client?: string; deliver?: string },
 ) {
   const item = str(input.item);
   if (!item) throw new Error("Item name required.");
@@ -854,6 +856,7 @@ export async function addLineItem(
       unit_id: unitId,
       item,
       room: str(input.room),
+      ...(str(input.store) ? { store: str(input.store) } : {}),
       qty: Math.max(1, Math.floor(input.qty ?? 1)),
       price: Number(input.price) || 0,
       ryan_ok: input.ryan === true,
@@ -870,7 +873,7 @@ export async function addLineItem(
 
 export async function updateLineItem(
   id: string,
-  patch: { ryan?: boolean; client?: string; deliver?: string; item?: string; room?: string; qty?: number; price?: number },
+  patch: { ryan?: boolean; client?: string; deliver?: string; item?: string; room?: string; store?: string; qty?: number; price?: number },
 ) {
   const { data: before } = await db().from("onboarding_line_items").select("unit_id, item, ryan_ok").eq("id", id).maybeSingle();
   const change: Record<string, unknown> = { updated_at: new Date().toISOString() };
@@ -882,6 +885,7 @@ export async function updateLineItem(
   if (patch.deliver !== undefined) change.deliver_to = str(patch.deliver) || "unit";
   if (patch.item !== undefined) change.item = str(patch.item);
   if (patch.room !== undefined) change.room = str(patch.room);
+  if (patch.store !== undefined) change.store = str(patch.store);
   if (patch.qty !== undefined) change.qty = Math.max(1, Math.floor(patch.qty));
   if (patch.price !== undefined) change.price = Number(patch.price) || 0;
   const { error } = await db().from("onboarding_line_items").update(change).eq("id", id);

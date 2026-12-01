@@ -56,6 +56,34 @@ const WA_WELCOME_CSS = `
 .fgs .mgrid .input{min-width:0;height:36px}
 .fgs .furn{grid-column:auto;width:100%}
 .fgs .ihd{font-size:var(--t-sm);color:var(--ink2);margin:0 0 8px}
+.fgs .am{color:var(--amberink)}.fgs .rd{color:var(--redink)}
+.fgs .fs.c{background:var(--panel);color:var(--ink2)}
+.fgs .tagr.b{background:oklch(0.6 0.15 255 / .12);color:oklch(0.45 0.13 255)}
+.fgs .tagr.r{background:oklch(0.6 0.19 25 / .12);color:var(--redink)}
+.fgs .mbar{display:block;width:180px;max-width:100%;height:4px;border-radius:99px;background:rgb(0 0 0 / .08);overflow:hidden}
+.fgs .mbar i{display:block;height:100%;background:#1f6f6b}
+.fgs .rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 18px;margin-top:2px;width:100%}
+.fgs .rm{display:grid;grid-template-columns:90px 1fr 40px;gap:8px;align-items:center;font-size:12px}
+.fgs .rm .mbar{width:auto}
+.fgs .files{display:flex;flex-wrap:wrap;gap:6px}
+.fgs .file{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:8px;background:var(--panel);font-size:12px;font-weight:600;color:var(--ink2);border:0;font-family:inherit;cursor:pointer}
+.fgs .file:hover{text-decoration:underline}
+.fgs .filew{display:inline-flex;align-items:center;gap:2px}
+.fgs .upl{position:relative;display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:10px;border:1px dashed oklch(0.7 0.006 285);background:#fff;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer}
+.fgs .upl input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.fgs .appr{padding:12px 14px}
+.fgs .aph{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:var(--t-sm);color:var(--ink2);margin-bottom:8px}
+.fgs .appr textarea{min-height:60px;width:100%;padding:10px 12px;height:auto;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:var(--t-sm)}
+.fgs .apb{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.fgs .srcw{padding:8px 14px 12px}
+.fgs .src{width:100%;border-collapse:collapse;font-size:var(--t-sm);margin-bottom:8px}
+.fgs table.src{min-width:0;width:100%}.fgs .src th,.fgs .src td{white-space:normal;vertical-align:middle}
+.fgs .src th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:6px 8px;background:var(--panel)}
+.fgs .src td{padding:8px;border-bottom:1px solid var(--line-2)}
+.fgs .src .n{text-align:right;font-variant-numeric:tabular-nums}
+.fgs .src td.x{width:1%;padding:0 0 0 4px}
+.fgs .srcadd{display:grid;grid-template-columns:1fr 1.4fr 1fr 110px auto;gap:6px;margin-bottom:8px}
+.fgs .srcadd .input{height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;font-size:var(--t-sm);min-width:0;background:#fff}
 @media (max-width:899px){
  .fgs .fr{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 12px}
  .fgs .fr .fl{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
@@ -66,6 +94,12 @@ const WA_WELCOME_CSS = `
  .fgs .fgr .lnk{margin-left:auto;min-height:44px}
  .fgs .pl{min-height:40px}
  .fgs .mgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .fgs .mbar{width:140px}
+ .fgs .rooms{grid-template-columns:1fr}
+ .fgs .src th:nth-child(3),.fgs .src td:nth-child(3){display:none}
+ .fgs .srcadd{grid-template-columns:1fr 1fr}.fgs .srcadd .input{height:44px;font-size:16px}.fgs .srcadd .btn{grid-column:1/-1;min-height:44px}
+ .fgs .apb .btn{flex:1;height:44px}
+ .fgs .upl{height:44px}
  /* editing on phone: a small sheet from the bottom */
  .fgs .fr.ed .fv{position:fixed;left:0;right:0;bottom:0;z-index:70;background:#fff;border-radius:18px 18px 0 0;padding:10px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 0 0 100vmax rgb(10 10 12 / .35)}
  .fgs .fr.ed .fv::before{content:"";display:block;width:40px;height:5px;border-radius:99px;background:#d6dade;margin:0 auto 12px;align-self:center}
@@ -449,7 +483,7 @@ function applyHostData(data){
     const stageDue = u.stageDueOn || null;
     const lines = (u.lines||[]).map(l=>({
       id: l.id, item:l.item, room:l.room||'', qty:l.qty||1, price:l.price||0,
-      ryan:!!l.ryan, client:l.client||'pending', deliver:l.deliver||'unit'
+      ryan:!!l.ryan, client:l.client||'pending', deliver:l.deliver||'unit', store:l.store||''
     }));
     return {
       id: u.id,
@@ -483,6 +517,7 @@ function applyHostData(data){
       activeStageIds: active.map(sn=>NAME_TO_STAGE[sn]||sn).filter(Boolean),
       lines,
       fields: u.fields||{},
+      stageMeta: u.stageMeta||[],
       budgetOk: lines.length>0 && lines.every(l=>l.client!=='declined') && lines.some(l=>l.client==='approved'),
       handoff: {
         strLicence: u.strLicence||'',
@@ -574,6 +609,8 @@ function act(op, payload){
     return host.load().then(function(d){ reload(d); return res; });
   }).catch(function(e){ if(host.onError) host.onError(e); return host.load().then(reload); });
 }
+/* For code where a local "act" names the clicked action. */
+const act2 = (op, payload) => act(op, payload);
 
 
 
@@ -860,6 +897,23 @@ function waWelcomeRowHTML(u){
 const ACCESS_OPTS = ['Lockbox','Smart lock','Keypad','Physical key','Key fob','Front desk','Other'];
 /* field: [key, label, type, opts]. Stored in onboarding_unit_fields as "<stage>.<key>" → {v}. Section meta "sec:<stage>:<i>" → {na,note}. */
 const FS = {
+  audit: [
+    {t:'Onboarder visit 1', f:[['visit_date','Visit date','date'],['visit_who','Onboarder','person']]},
+    {t:'Audit in the cleaner app', f:[['prog','Audit progress','stravo'],['rooms','Intake by room','stravo']]},
+    {t:'Audit report', f:[['report','Audit report PDF','upload',{pdf:1}]]},
+    {t:'Review', f:[['review','Ryan or Shane','approval']]},
+  ],
+  furniture: [
+    {t:'Room illustrations', f:[['ill','Illustrations','upload',{multi:1}]]},
+    {t:'Sourcing list', f:[['src','Lines','sourcing'],['tot','Total vs budget','calc']]},
+    {t:'Furniture report', f:[['report','Furniture report PDF','upload',{pdf:1}]]},
+    {t:'Internal approval', f:[['review','Ryan or Shane','approval']]},
+  ],
+  client: [
+    {t:'Plan for the client', f:[['plan','Furniture plan PDF','upload',{pdf:1}],['lines','Ryan’s line approvals','calc']]},
+    {t:'Sent to client', f:[['sent','Sent to client','marked']]},
+    {t:'Client response', f:[['resp','Owner report','owner'],['auth','Card authorized','owner']]},
+  ],
   photo: [
     {t:'Shoot', f:[['shoot_date','Shoot date','date'],['photographer','Photographer','person']]},
     {t:'Photos', f:[['link','Photos','link'],['uploaded','Edited and uploaded','date']]},
@@ -908,6 +962,7 @@ const platDone = (u,p) => !!platVal(u,p[0]) && p[4].every(x=>platSubs(u,p[0])[x]
 
 /* From Stravo (App Setup): counts from the cleaner app, loaded when the tab shows. */
 function stravoOf(u,k){
+  if(k==='prog'||k==='rooms') return auditOf(u,k);
   const s=(ui.stravo||{})[u.id]; if(!s || !s.app) return null;
   const a=s.app; if(!a.linked) return {na:true, v:'Link this unit to Stravo first'};
   if(k==='spots') return a.spots==null?null:{v:`${a.spots} spot${a.spots===1?'':'s'}`, done:a.spots>0};
@@ -929,6 +984,12 @@ function loadStravo(u){
 /* Is one field answered? null = doesn't count (optional, or Stravo not loaded). */
 function fieldFilled(u,sid,f){
   const [k,,t,o]=f; if(o&&o.opt) return null;
+  if(t==='approval') return null;   // approving is the advance itself, so it never holds the stage back
+  if(t==='upload') return fieldDocs(u,sid,k).length>0;
+  if(t==='sourcing') return (u.lines||[]).length>0;
+  if(t==='calc'){ const c=calcOf(u,sid,k); return c.na ? null : !!c.done; }
+  if(t==='owner'){ const d=ownerOf(u,k); if(d===undefined) return false; return !d||d.na ? null : !!d.done; }
+  if(t==='stravo' && (k==='prog'||k==='rooms')){ const d=auditOf(u,k); if(d===undefined) return false; return !d||d.na ? null : !!d.done; }
   if(t==='stravo'){
     const s=(ui.stravo||{})[u.id]; if(!s || !s.app) return false;   // not loaded yet: counts, not done
     const d=stravoOf(u,k); return !d||d.na ? null : !!d.done;
@@ -1029,6 +1090,7 @@ function specById(u,id){
 /* ---------- a field stage's body ---------- */
 function groupHead(u,title,sid,i,count,ro){
   const meta=secMeta(u,sid,i);
+  if(((FS[sid]||[])[i]||{f:[]}).f.every(f=>f[2]==='approval')) ro=true;
   return `<div class="fgh"><b>${esc(title)}</b><span class="fgc">${meta.na?'Not applicable':count?`${count[0]}/${count[1]}`:''}</span><span class="fgr">${avatar(u.assignee,u,'sm')}${u.due?`<span class="due">${esc(fmt(u.due))}</span>`:''}${ro?'':`<button type="button" class="lnk mut" data-act="secNA" data-id="${u.id}" data-s="${sid}" data-i="${i}">${meta.na?'Undo':'Mark as not applicable'}</button>`}</span></div>`;
 }
 function groupNote(u,sid,i,ro){
@@ -1038,17 +1100,179 @@ function groupNote(u,sid,i,ro){
 }
 function fieldStageHTML(u,sid,ro){
   if(sid==='app') loadStravo(u);
+  if(sid==='audit') loadAuditOnce(u);
+  if(sid==='client') loadReview(u);
   return (FS[sid]||[]).map((g,i)=>{
     const na=secMeta(u,sid,i).na;
     const us=g.f.map(f=>fieldUnits(u,sid,f)).filter(Boolean);
     const cnt=us.length?[us.reduce((a,x)=>a+x[0],0), us.reduce((a,x)=>a+x[1],0)]:null;
     const rows = na ? '' : g.f.map(f=>{
-      if(f[2]==='stravo') return stravoRow(u,f);
+      if(f[2]==='stravo') return f[0]==='prog'||f[0]==='rooms' ? auditRow(u,f) : stravoRow(u,f);
       if(f[2]==='platforms') return platformsHTML(u,ro);
+      if(f[2]==='upload') return uploadRow(u,sid,f,ro);
+      if(f[2]==='approval') return approvalRow(u,sid,ro);
+      if(f[2]==='sourcing') return sourcingHTML(u,ro);
+      if(f[2]==='calc') return calcRow(u,sid,f,ro);
+      if(f[2]==='owner') return ownerRow(u,f);
       return fRow(u, stageSpec(u,sid,f), ro);
     }).join('');
     return `<section class="fg ${na?'na':''}">${groupHead(u,g.t,sid,i,cnt,ro)}${rows}${na?'':groupNote(u,sid,i,ro)}</section>`;
   }).join('');
+}
+
+
+/* ---------- slice 2: Audit, Furniture Plan, Client Approval ---------- */
+const FOR = `<span class="fs">${ic('file','xs')}From the owner report</span>`;
+const FCALC = `<span class="fs c">Calculated</span>`;
+const pctBar = p => `<span class="mbar"><i style="width:${Math.max(0,Math.min(100,p))}%"></i></span>`;
+
+/* Audit progress, from the onboarder's checklist in Stravo. undefined = still loading. */
+function loadAuditOnce(u){
+  if(!(u.cleanerPropertyId||'').trim()) return;
+  ui.intakePrefetch=ui.intakePrefetch||{};
+  const live=ui.intakeLive[u.id];
+  if(ui.intakePrefetch[u.id] || (live && live.sectionProgress)) return;
+  ui.intakePrefetch[u.id]=true; setTimeout(()=>loadAuditIntake(u.id),0);
+}
+function auditOf(u,k){
+  if(!(u.cleanerPropertyId||'').trim()) return {na:true, v:'Link this unit to Stravo first'};
+  const L=ui.intakeLive[u.id]; if(!L) return undefined;
+  const total=L.totalItems||0, ans=L.answeredItems||0, done=total>0 && ans>=total;
+  if(k==='prog'){
+    if(!total) return {v:'Not started', s:'The checklist fills in once the onboarder starts', done:false};
+    const at=L.completedAt||(done?L.lastActivity:null);
+    return {v:`${ans} of ${total} answered`, s:done?(at?`Submitted ${shortDate(at)}`:'Submitted'):'Not submitted yet', pct:done?null:Math.round(ans/total*100), done};
+  }
+  const sp=L.sectionProgress||{};
+  const rooms=Object.values(sp).filter(r=>r && r.total>0).map(r=>[r.name, r.total, Math.min(r.answered||0, r.total)]);
+  if(!rooms.length) return {v:'No rooms yet', done:false};
+  return {rooms, done:rooms.every(r=>r[2]>=r[1])};
+}
+function auditRow(u,f){
+  const d=auditOf(u,f[0]);
+  const body = d===undefined ? `<span class="mut">Loading from Stravo…</span>`
+    : d.na ? `<b class="mut">${esc(d.v)}</b>`
+    : `${d.v?`<b>${esc(d.v)}</b>`:''}${d.pct!=null?pctBar(d.pct):''}${d.s?`<small>${esc(d.s)}</small>`:''}${d.rooms?`<span class="rooms">${d.rooms.map(([r,n,x])=>`<span class="rm"><span>${esc(r)}</span>${pctBar(x/n*100)}<span class="mut">${x}/${n}</span></span>`).join('')}</span>`:''}`;
+  const open = f[0]==='prog' && !(d&&d.na) ? `<button type="button" class="lnk" data-act="openUnitTab" data-tab="audit" data-id="${u.id}">Open audit ${ic('ext','xs')}</button>` : '';
+  return `<div class="fr"><span class="fl">${esc(f[1])}${FSTR}</span><span class="fv">${body}</span><span class="fa">${open}</span></div>`;
+}
+
+/* Uploads live in the unit's documents, tagged "field:<stage>.<key>". */
+const fieldDocs = (u,sid,k) => (u.docs||[]).map((d,i)=>({d,i})).filter(x=>x.d.tag===`field:${sid}.${k}`);
+function uploadRow(u,sid,f,ro){
+  const [k,l,,o]=f, id=fkey(sid,k), docs=fieldDocs(u,sid,k), has=docs.length>0;
+  const editing = !ro && ui.fedit===`${u.id}|${id}`;
+  const chips = docs.map(({d,i})=>`<span class="filew"><button type="button" class="file" data-act="docView" data-id="${u.id}" data-i="${i}" title="View ${esc(d.name)}">${ic('file','xs')}${esc(d.name)}</button>${editing?`<button type="button" class="iconbtn" data-act="docDel" data-id="${u.id}" data-i="${i}" aria-label="Remove ${esc(d.name)}">${ic('x','sm')}</button>`:''}</span>`).join('');
+  const accept = o&&o.pdf ? '.pdf,application/pdf' : 'image/*,.pdf,application/pdf';
+  const busy = (ui.fup||{})[`${u.id}|${id}`];
+  const picker = `<label class="upl">${ic('plus','sm')}${busy?'Uploading…':has&&o&&o.multi?'Add file':'Choose file'}<input type="file" accept="${accept}" ${o&&o.multi?'multiple':''} data-k="fUp" data-id="${u.id}" data-f="${id}" aria-label="Upload ${esc(l)}"></label>`;
+  const val = editing ? `<b class="sht">${esc(l)}</b><span class="edw">${has?`<span class="files">${chips}</span>`:''}${picker}<span class="eact"><button type="button" class="btn" data-act="fCancel">Done</button></span></span>`
+    : has ? `<span class="files">${chips}</span>` : `<span class="mut">${ro?'Not filled':'Empty'}</span>`;
+  const btn = ro||editing ? '' : has ? `<button type="button" class="iconbtn" data-act="fEdit" data-f="${id}" data-id="${u.id}" aria-label="Edit ${esc(l)}">${ic('edit','sm')}</button>` : `<button type="button" class="btn sm" data-act="fEdit" data-f="${id}" data-id="${u.id}">${ic('plus','xs')}Upload</button>`;
+  return `<div class="fr ${editing?'ed':''} ${has?'':'em'}"><span class="fl">${esc(l)}</span><span class="fv">${val}</span><span class="fa">${btn}</span></div>`;
+}
+function uploadFieldFiles(u,key,files,input){
+  const [sid,k]=key.split('.'); const f=(FS[sid]||[]).flatMap(g=>g.f).find(x=>x[0]===k); if(!f) return;
+  const pdfOnly=f[3]&&f[3].pdf;
+  const ok=files.filter(x=>pdfOnly ? (/\.pdf$/i.test(x.name)||x.type==='application/pdf') : (/\.pdf$/i.test(x.name)||/^image\//.test(x.type)));
+  if(files.length>ok.length) toast(pdfOnly?'Only PDF files can be uploaded here':'Only images and PDFs can be uploaded');
+  if(!ok.length){ if(input) input.value=''; return; }
+  const big=ok.find(x=>x.size>3.5*1024*1024); if(big){ toast(`${big.name} is over 3.5 MB`); if(input) input.value=''; return; }
+  ui.fup=ui.fup||{}; ui.fup[`${u.id}|${key}`]=true; renderPipeline();
+  const one = x => readFileDataUrl(x).then(url=>host.act('add_doc',{unit_id:u.id, name:x.name, url, doc_type:`field:${key}`}));
+  ok.reduce((p,x)=>p.then(()=>one(x)), Promise.resolve())
+    .then(()=>{ toast(ok.length===1?`Uploaded ${ok[0].name}`:`Uploaded ${ok.length} files`); if(!(f[3]&&f[3].multi)) ui.fedit=null; })
+    .catch(e=>host.onError?.(e))
+    .finally(()=>{ delete ui.fup[`${u.id}|${key}`]; host.load().then(reload); });
+  if(input) input.value='';
+}
+
+/* Review: Ryan or Shane approve the stage. Approve = advance; it reads from the stage's status. */
+function approvalRow(u,sid,ro){
+  const meta=(u.stageMeta||[]).find(m=>(NAME_TO_STAGE[m.stage]||m.stage)===sid)||{};
+  const cur=STAGES[u.stage].id===sid;
+  if(!cur && ro && (meta.status==='done' || SIDX[sid]<u.stage)){
+    const who=meta.approvedBy?`Approved by ${esc(meta.approvedBy)}`:'Approved', when=meta.approvedAt?` · ${esc(shortDate(meta.approvedAt))}`:'';
+    return `<div class="fr"><span class="fl">Review</span><span class="fv"><span class="tagr g">${ic('check','xs')}${who}${when}</span></span><span class="fa"></span></div>`;
+  }
+  if(!cur) return `<div class="fr em"><span class="fl">Review</span><span class="fv"><span class="mut">Not reviewed</span></span><span class="fa"></span></div>`;
+  if(u.status.k==='waiting') return `<div class="appr"><div class="aph"><span class="tagr b">${ic('clock','xs')}Waiting for approval</span><span>Submitted for review</span></div>${ro?'':`<label class="sr" for="apn${u.id}">Note</label><textarea class="input" id="apn${u.id}" data-k="apNote" placeholder="Note for changes (optional)"></textarea><div class="apb"><button type="button" class="btn" data-act="apChanges" data-id="${u.id}">Request changes</button><button type="button" class="btn primary" data-act="approve" data-id="${u.id}">${ic('check','sm')}Approve</button></div>`}</div>`;
+  if(meta.notes && u.status.k!=='ready') return `<div class="fr"><span class="fl">Review</span><span class="fv"><span class="tagr a">Changes requested</span><small>“${esc(meta.notes)}”</small></span><span class="fa"></span></div>`;
+  if(u.status.k==='ready') return `<div class="fr"><span class="fl">Review</span><span class="fv"><span class="tagr b">${ic('clock','xs')}${meta.status==='submitted'?'Waiting for approval':'Ready for review'}</span><small>Approve or request changes in the panel below</small></span><span class="fa"></span></div>`;
+  return `<div class="fr em"><span class="fl">Review</span><span class="fv"><span class="mut">Opens when the fields above are filled</span></span><span class="fa"></span></div>`;
+}
+
+/* Sourcing list: the unit's furniture lines (onboarding_line_items). */
+function sourcingHTML(u,ro){
+  const L=u.lines||[];
+  const rows=L.length ? L.map(l=>`<tr><td>${esc(l.room||'—')}</td><td><b>${esc(l.item)}</b>${l.qty>1?` <span class="mut">× ${l.qty}</span>`:''}</td><td>${esc(l.store||'—')}</td><td class="n">${money(lineTotal(l))}</td>${ro?'':`<td class="x"><button type="button" class="iconbtn" data-act="lineDel" data-id="${u.id}" data-l="${l.id}" aria-label="Remove ${esc(l.item)}">${ic('x','sm')}</button></td>`}</tr>`).join('')
+    : `<tr><td colspan="${ro?4:5}" class="mut">No lines yet</td></tr>`;
+  const add = ro ? '' : ui.srcAdd===u.id ? `<div class="srcadd" data-srcadd="${u.id}">
+      <input class="input" data-k="sRoom" placeholder="Room" aria-label="Room" autocomplete="off">
+      <input class="input" data-k="sItem" placeholder="Item" aria-label="Item" autocomplete="off">
+      <input class="input" data-k="sStore" placeholder="Store" aria-label="Store" autocomplete="off">
+      <input class="input" data-k="sEst" inputmode="decimal" placeholder="Estimate" aria-label="Estimate" autocomplete="off">
+      <span class="eact"><button type="button" class="btn" data-act="srcCancel">Cancel</button><button type="button" class="btn primary" data-act="srcSave" data-id="${u.id}">Add</button></span>
+    </div>` : `<button type="button" class="btn sm" data-act="srcOpen" data-id="${u.id}">${ic('plus','xs')}Add line</button>`;
+  return `<div class="srcw"><table class="src"><thead><tr><th>Room</th><th>Item</th><th>Store</th><th class="n">Estimate</th>${ro?'':'<th></th>'}</tr></thead><tbody>${rows}</tbody></table>${add}</div>`;
+}
+
+/* Calculated rows. */
+function calcOf(u,sid,k){
+  const L=u.lines||[];
+  if(sid==='furniture' && k==='tot'){
+    const tot=L.filter(l=>l.client!=='declined').reduce((a,l)=>a+lineTotal(l),0), b=u.furniture==='client'?(u.furnitureBudget||0):0;
+    if(!L.length) return {empty:'Fills in from the sourcing list', done:false};
+    if(!b) return {v:`${money(tot)} total`, s:'No client budget set', done:true};
+    const over=tot>b;
+    return {v:`${money(tot)} of ${money(b)} budget`, s:over?`Over by ${money(tot-b)}`:`${money(b-tot)} left`, red:over, done:!over};
+  }
+  if(sid==='client' && k==='lines'){
+    if(!L.length) return {empty:'Fills in when Ryan reviews the lines', done:false};
+    const ok=L.filter(l=>l.ryan).length, dec=L.filter(l=>l.client==='declined').length;
+    return {v:`${ok} approved${dec?` · ${dec} declined`:''}`, s:`Of ${L.length} line${L.length===1?'':'s'}`, done:ok===L.length, link:1};
+  }
+  return {na:true};
+}
+function calcRow(u,sid,f,ro){
+  const c=calcOf(u,sid,f[0]);
+  const body = c.empty ? `<span class="mut">${esc(c.empty)}</span>` : `<b class="${c.red?'rd':''}">${esc(c.v)}</b>${c.s?`<small class="${c.red?'rd':''}">${esc(c.s)}${c.link?` · <button type="button" class="lnk" style="min-height:0" data-act="lineOpen" data-id="${u.id}" aria-expanded="${ui.lineOpen===u.id}">${ui.lineOpen===u.id?'Hide line approvals':'Open line approvals'}</button>`:''}</small>`:''}`;
+  const extra = c.link && ui.lineOpen===u.id ? `<div class="srcw">${linesHTML(u,'client',ro)}</div>` : '';
+  return `<div class="fr"><span class="fl">${esc(f[1])}${FCALC}</span><span class="fv">${body}</span><span class="fa"></span></div>${extra}`;
+}
+
+/* Client response, from the owner report in Stravo (GET unit_review). undefined = still loading. */
+function loadReview(u){
+  if(!(u.cleanerPropertyId||'').trim()) return;
+  ui.review=ui.review||{};
+  const r=ui.review[u.id];
+  if(r && (r.loading || Date.now()-r.at<60000)) return;
+  ui.review[u.id]={...(r||{}), loading:true, at:Date.now()};
+  Promise.resolve(host.get ? host.get({op:'unit_review', unitId:String(u.id)}) : null)
+    .then(x=>{ ui.review[u.id]={data:x&&x.review, at:Date.now()}; refreshStatus(u); renderPipeline(); })
+    .catch(()=>{ ui.review[u.id]={data:null, failed:true, at:Date.now()}; renderPipeline(); });
+}
+function ownerOf(u,k){
+  if(!(u.cleanerPropertyId||'').trim()) return {na:true, v:'Link this unit to Stravo first'};
+  const r=(ui.review||{})[u.id]; if(!r || (!r.data && !r.failed)) return undefined;
+  if(r.failed || !r.data) return {na:true, v:'Could not load the owner report'};
+  const rep=r.data.report, items=r.data.items||[];
+  if(!rep) return k==='resp' ? {v:'No owner report yet', s:'It appears once the audit is submitted', done:false} : {done:false};
+  if(k==='resp'){
+    const dec=items.filter(i=>i.decision||i.waived).length;
+    const cnt=d=>items.filter(i=>i.decision===d).length;
+    const parts=[[cnt('buy'),'to buy'],[cnt('supply'),'they’ll supply'],[cnt('already_there'),'already there'],[cnt('declined'),'declined']].filter(x=>x[0]).map(x=>`${x[0]} ${x[1]}`).join(' · ');
+    if(rep.respondedAt) return {v:`Responded ${shortDate(rep.respondedAt)} · ${dec} of ${items.length} reviewed`, s:parts, done:true};
+    return {v:`Waiting for the client · ${dec} of ${items.length} reviewed`, s:rep.sentAt?`Owner report sent ${shortDate(rep.sentAt)}`:'Owner report not sent yet', done:false};
+  }
+  if(rep.ccAuthorized) return {v:`${rep.ccLast4?`Card ending ${rep.ccLast4}`:'Authorized'}${rep.ccAuthorizedAt?` · ${shortDate(rep.ccAuthorizedAt)}`:''}`, done:true};
+  return {done:false};
+}
+function ownerRow(u,f){
+  const d=ownerOf(u,f[0]);
+  const body = d===undefined ? `<span class="mut">Loading the owner report…</span>` : !d || !d.v ? `<span class="mut">Waiting on the client</span>`
+    : d.na ? `<b class="mut">${esc(d.v)}</b>` : `<b>${esc(d.v)}</b>${d.s?`<small>${esc(d.s)}</small>`:''}`;
+  return `<div class="fr ${d&&d.done?'':'em'}"><span class="fl">${esc(f[1])}${FOR}</span><span class="fv">${body}</span><span class="fa"></span></div>`;
 }
 
 /* ---------- Handoff: every current field, in field rows ---------- */
@@ -1163,8 +1387,24 @@ function fieldAction(a,u){
     const key=`sec:${a.dataset.s}:${a.dataset.i}`, m={...secMeta(u,a.dataset.s,+a.dataset.i)}; m.na=!m.na;
     saveField(u,key,(m.na||m.note)?m:null,null); return true;
   }
+  if(act==='apChanges'){
+    const box=a.closest('.appr'), note=((box&&box.querySelector('[data-k=apNote]'))||{}).value||'';
+    act2('request_changes',{unit_id:u.id, note:note.trim()||'Changes requested'}).then(()=>toast('Changes requested — back to In Progress')); return true;
+  }
+  if(act==='srcOpen'){ ui.srcAdd=u.id; renderPipeline(); const el=[...root.querySelectorAll('[data-srcadd] [data-k=sRoom]')].find(x=>x.offsetParent!==null); el&&el.focus(); return true; }
+  if(act==='srcCancel'){ ui.srcAdd=null; renderPipeline(); return true; }
+  if(act==='srcSave'){ srcSave(a.closest('[data-srcadd]'),u); return true; }
+  if(act==='lineOpen'){ ui.lineOpen = ui.lineOpen===u.id ? null : u.id; renderPipeline(); return true; }
   if(act==='secNoteOpen'){ ui.fnote=`${u.id}|${a.dataset.s}:${a.dataset.i}`; renderPipeline(); const t=root.querySelector(`[data-k="secNote"][data-id="${u.id}"][data-s="${a.dataset.s}"][data-i="${a.dataset.i}"]`); t&&t.focus(); return true; }
   return false;
+}
+function srcSave(box,u){
+  if(!box) return;
+  const g=k=>((box.querySelector(`[data-k=${k}]`)||{}).value||'').trim();
+  const item=g('sItem'); if(!item){ box.querySelector('[data-k=sItem]').focus(); toast('Add the item'); return; }
+  const price=parseFloat(g('sEst').replace(/[^0-9.]/g,''))||0;
+  ui.srcAdd=null;
+  act2('add_line',{unit_id:u.id, item:item.charAt(0).toUpperCase()+item.slice(1), room:g('sRoom'), store:g('sStore'), qty:1, price, ryan:false, client:'pending', deliver:'unit'}).then(()=>toast('Line added'));
 }
 function saveSecNote(el,u){
   const s=el.dataset.s, i=+el.dataset.i, m={...secMeta(u,s,i)}; const v=el.value.trim();
@@ -1353,7 +1593,7 @@ function refreshStatus(u, announce){
     u.status={k:'ready'};
     if(announce) toast(ownerCount(u.tasks)?`Ready to advance — ${ownerLabel(ownerCount(u.tasks))}`:(isFieldStage(sid)?'Every field filled — ready to advance':'All tasks done — ready to advance'));
   } else if(!ready){
-    if(sid==='client'){
+    if(sid==='client' && !isFieldStage(sid)){
       const sent=u.tasks.find(t=>t.special==='sent'), ryanT=u.tasks.find(t=>t.special==='ryanlines');
       if(sent&&sent.done&&ryanT&&ryanT.done){ if(u.status.k!=='blocked') u.status={k:'waiting',on:'Client'}; }
       else if(['ready','waiting'].includes(u.status.k)) u.status={k:'progress'};
@@ -1539,6 +1779,7 @@ function loadAuditIntake(unitId, streamOnly){
       act('toggle_task', { id: auditTask.id, done: true, done_by: 'System' });
       return;
     }
+    refreshStatus(u);
     renderPipeline();
   }).catch(err=>{ if(host.onError) host.onError(err); });
 }
@@ -1688,7 +1929,7 @@ function detailHTML(u){
   const list = stageTasks(u, selId);
   const done = list.filter(t=>t.done||t.na).length;
   const isLiveStep = s.id==='live';
-  const showAppr = !ro && u.status.k==='waiting' && s.id!=='client';
+  const showAppr = !ro && u.status.k==='waiting' && s.id!=='client' && !isFieldStage(selId);
   const stageNote = selId==='photo' ? ' · Ryan shoots the final photos' : '';
   const deliverPills = selId==='procurement' ? `<div class="delivrow"><span class="meta">Deliver to:</span>${[['unit','Unit address'],['ryan',"Ryan's address"],['shane',"Shane's address"]].map(([k,t])=>{ const on=(u.deliverTo||'unit')===k;
       return view==='past' ? (on?`<span class="dpill on">${t}</span>`:'') : `<button class="dpill ${on?'on':''}" data-act="deliverTo" data-v="${k}" data-id="${u.id}" aria-pressed="${on}">${t}</button>`; }).join('')}</div>` : '';
@@ -1703,7 +1944,7 @@ function detailHTML(u){
     : '';
   const fstage = isFieldStage(selId);
   const fc = fstage ? fieldCounts(u, selId) : null;
-  const viewTag = isNA ? 'Skipped — not applicable' : view==='past' ? 'Completed · read-only' : view==='future' ? 'Upcoming · preview' : fstage ? `${fc[0]} of ${fc[1]} filled` : `${done} of ${list.length} tasks done`;
+  const viewTag = isNA ? 'Skipped — not applicable' : view==='past' ? 'Completed · read-only' : view==='future' ? 'Upcoming · preview' : fstage && u.status.k==='waiting' ? 'Waiting for approval' : fstage ? `${fc[0]} of ${fc[1]} filled` : `${done} of ${list.length} tasks done`;
   const head = `<div class="dhead">
       <div><h4>${sel.name}<span class="meta">Stage ${act.indexOf(selId)+1} of ${act.length} · ${viewTag}${stageNote}${ro?'':ownerPendingHead(u)}</span></h4>${stageSub}${deliverPills}</div>
       ${showAppr?`<div class="dacts">
@@ -1728,7 +1969,7 @@ function detailHTML(u){
       ${ui.changes.has(u.id) ? `<div class="advrow"><input class="input" style="flex:1;min-width:200px" data-k="changeNote" data-id="${u.id}" placeholder="What needs changing?" aria-label="What needs changing"><button class="btn" data-act="changesSend" data-id="${u.id}">Send back</button></div>` : ''}
     </div>` : '';
   const isFloor = d => /floor[\s_-]?plan|magicplan/i.test(d.name);
-  const sdocs = u.docs.map((d,i)=>({d,i})).filter(x=>x.d.stage===selId || (selId==='furniture' && isFloor(x.d)));
+  const sdocs = u.docs.map((d,i)=>({d,i})).filter(x=>!String(x.d.tag||'').startsWith('field:') && (x.d.stage===selId || (selId==='furniture' && isFloor(x.d))));
   const docs = (ro && !sdocs.length) ? '' : `
     <div class="docs" id="docs-${u.id}">
       <h5>${ic('clipx','sm')}Documents <span class="count">${sdocs.length}</span></h5>
@@ -2083,7 +2324,7 @@ root.addEventListener('click', e=>{
       case 'openUnitTab': {
         // Client review / Go-live check pages, over Onboarding (same overlay as Intake progress).
         const vu=units.find(x=>String(x.id)===String(id));
-        if(vu && host.openIntake) host.openIntake(unitTarget(vu, a.dataset.tab==='golive'?'golive':a.dataset.tab==='procurement'?'procurement':'review'));
+        if(vu && host.openIntake) host.openIntake(unitTarget(vu, ['golive','procurement','audit'].includes(a.dataset.tab)?a.dataset.tab:'review'));
         return;
       }
       case 'toDocs': root.querySelector(`.tablebox #docs-${id}, [data-card="${id}"] #docs-${id}`)?.scrollIntoView({behavior:'smooth',block:'center'}); return;
@@ -2313,6 +2554,7 @@ root.addEventListener('input', e=>{
 });
 root.addEventListener('change', e=>{
   const t=e.target;
+  if(t.dataset && t.dataset.k==='fUp'){ const u=unitById(t.dataset.id); if(u) uploadFieldFiles(u, t.dataset.f, [...t.files], t); return; }
   if(t.dataset && t.dataset.filter){ const k=t.dataset.filter; ui.f[k] = t.type==='checkbox' ? t.checked : t.value; renderPipeline(); return; }
   const fb=t.closest && t.closest('[data-furnbox]');
   if(fb){ const u=unitById(fb.dataset.furnbox), lic=fb.closest('.dwrap').querySelector('[data-ho=strLicence]'); syncFurnBox(fb,u.plan,lic?lic.value:''); }
@@ -2393,6 +2635,8 @@ $('#wNext').onclick=()=>{ui.week++;closePop();renderSchedule();};
 $('#wToday').onclick=()=>{ui.week=0;ui.mday=(TODAY.getDay()+6)%7;closePop();renderSchedule();};
 root.addEventListener('focusout', e=>{ const el=e.target.closest&&e.target.closest('[data-k="secNote"]'); if(el){ const u=unitById(el.dataset.id); if(u) saveSecNote(el,u); } });
 root.addEventListener('keydown', e=>{
+  const sa=e.target.closest && e.target.closest('[data-srcadd]');
+  if(sa){ if(e.key==='Escape'){ ui.srcAdd=null; renderPipeline(); } else if(e.key==='Enter'){ e.preventDefault(); const u=unitById(sa.dataset.srcadd); u&&srcSave(sa,u); } return; }
   if(!ui.fedit) return;
   if(e.key==='Escape'){ ui.fedit=null; renderPipeline(); return; }
   if(e.key==='Enter' && e.target.matches && e.target.matches('#fe1:not([type=date]),#fe2,[id^=fem]')){
