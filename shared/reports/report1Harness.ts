@@ -80,7 +80,15 @@ for (const must of ["Ready to start? Reply to us and we'll send your agreement."
   if (!last.includes(must.replace(/'/g, "'"))) fail("page 9 is missing: " + must);
 }
 if (/Ryan|Shane|book a call|\/book/i.test(last)) fail("page 9 names a person or links to booking");
-if (/Mock photo|Placeholder/i.test(documentHtml(data, {}).replace(/rp-img\.cov::after\{content:"Mock photo"/g, ""))) fail("design placeholder text shipped");
+{
+  const doc = documentHtml(data, {});
+  const body = doc.slice(doc.indexOf("<body>"));
+  if (/Mock photo|Placeholder|placeholder|mockPhoto|data:image\/svg/i.test(body)) fail("a design sample image or placeholder label is in the pages");
+  if (!/\.rp-cover \.rp-img\.cov::after\{content:none!important/.test(doc)) fail("the design's 'Mock photo' cover label isn't switched off at its own specificity");
+  if (!/\.rp-cv h1\{color:#fff!important\}/.test(doc)) fail("the cover title isn't forced white");
+  if (/rp-img cov/.test(pages({ ...data, coverPhoto: "" }, {})[0])) fail("no photo should give a plain dark cover");
+  if (!/rp-img cov/.test(pages({ ...data, coverPhoto: "https://example.com/c.jpg" }, {})[0])) fail("the listing photo is used on the cover");
+}
 const T = pages(data, { "p3.rank": "<b>x</b>" })[2];
 if (T.includes("<b>x</b>")) fail("edited text is escaped");
 

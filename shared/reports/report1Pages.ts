@@ -90,7 +90,8 @@ export function pages(D: R1Data, T: R1Text): string[] {
   const P: string[] = [];
   const nl = !D.hasListing;
 
-  P.push(`<section class="rp-page rp-cover">${img(D.coverPhoto, "", "cov")}<div class="rp-cv"><img class="rp-logo" src="${R1_LOGO}" alt="Mandel Realty Group"><span class="rp-kick">Revenue Potential Report</span>${ed("p1.title", nl ? D.address : D.title, "h1")}${nl ? "" : `<p class="rp-addr">${esc(D.address)}</p>`}<div class="rp-rule"></div><p class="rp-for">Prepared for ${esc(D.owner)} by Mandel Realty Group</p><p class="rp-date">${esc(D.date)}</p></div></section>`);
+  /* The listing's own photo (uploaded first photo, else AirROI's cover photo); none at all: a plain dark cover. */
+  P.push(`<section class="rp-page rp-cover${D.coverPhoto ? "" : " nophoto"}">${D.coverPhoto ? img(D.coverPhoto, "", "cov") : ""}<div class="rp-cv"><img class="rp-logo" src="${R1_LOGO}" alt="Mandel Realty Group"><span class="rp-kick">Revenue Potential Report</span>${ed("p1.title", nl ? D.address : D.title, "h1")}${nl ? "" : `<p class="rp-addr">${esc(D.address)}</p>`}<div class="rp-rule"></div><p class="rp-for">Prepared for ${esc(D.owner)} by Mandel Realty Group</p><p class="rp-date">${esc(D.date)}</p></div></section>`);
 
   const statLabel = D.actuals ? "Your last 12 months (your actuals)" : nl ? "Comparable estimate, 12 months" : "Estimated 12-month revenue";
   const noteDefault = D.actuals
@@ -162,7 +163,12 @@ export function pages(D: R1Data, T: R1Text): string[] {
 }
 
 /** Extra CSS on top of the design: drop the design's sample-only marks. */
-export const R1_EXTRA_CSS = `.rp-img.cov::after{content:none}.rp-two ul{margin:4px 0 0;padding-left:16px}`;
+export const R1_EXTRA_CSS =
+  /* No sample marks from the design ("Mock photo"), at the design's own specificity. */
+  `.rp-img.cov::after,.rp-cover .rp-img.cov::after{content:none!important;display:none!important}` +
+  /* The cover title is white on the dark band, as designed, even where the app's heading colour would apply. */
+  `.rp-cv h1{color:#fff!important}.rp-cover.nophoto .rp-cv{height:100%;padding-top:200px}.rp-cover.nophoto .rp-logo{top:150px}` +
+  `.rp-two ul{margin:4px 0 0;padding-left:16px}`;
 
 /** A full printable document (the PDF and the review preview use the same pages). */
 export function documentHtml(D: R1Data, T: R1Text): string {
