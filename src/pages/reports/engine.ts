@@ -19,7 +19,7 @@ const fmtDate = iso => iso ? new Date(iso).toLocaleDateString('en-US', { month: 
 export function mountReports(root, host) {
   const S = { view: 'loading', reports: [], usage: null, q: '', fStatus: '', mode: 'link', form: {}, files: { photos: [], actuals: null }, cur: null, page: 0, edit: false, step: 0, el: 0, err: '', busy: false };
   const $ = sel => root.querySelector(sel);
-  let tt, timer, saveT;
+  let tt, timer, saveT, sugT;
   const toast = m => { const t = $('#rtoast'); if (!t) return; t.innerHTML = ic('check', 'sm') + esc(m); t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2400); };
   const fail = e => { S.busy = false; S.err = e && e.message ? e.message : 'That did not work.'; draw(); };
 
@@ -44,7 +44,7 @@ export function mountReports(root, host) {
     const photos = S.files.photos;
     return ahead('New report', '', true) + errBox() + `<section class="card frm"><h2>Revenue Potential Report</h2><p class="lede">One input is enough. More gives a sharper report.</p>
  <div class="seg2" role="group" aria-label="Start from"><button data-a="r-mode" data-v="link" aria-pressed="${!A}">Listing link</button><button data-a="r-mode" data-v="addr" aria-pressed="${A}">Address only</button></div>
- ${A ? `<div class="fg2"><div class="field full"><label for="ad">Address</label><input class="input" id="ad" data-f="address" value="${esc(F.address || '')}" placeholder="Street, unit, city"></div>
+ ${A ? `<div class="fg2"><div class="field full" style="position:relative"><label for="ad">Address</label><input class="input" id="ad" data-f="address" value="${esc(F.address || '')}" placeholder="Start typing the address" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="adSug"><div id="adSug" role="listbox" class="rsug" hidden></div></div>
   <div class="field"><label for="bd">Bedrooms</label><input class="input" id="bd" data-f="bedrooms" inputmode="numeric" value="${esc(F.bedrooms || '')}"></div><div class="field"><label for="ba">Bathrooms</label><input class="input" id="ba" data-f="bathrooms" inputmode="decimal" value="${esc(F.bathrooms || '')}"></div><div class="field"><label for="gu">Max guests</label><input class="input" id="gu" data-f="guests" inputmode="numeric" value="${esc(F.guests || '')}"></div></div>
   <p class="hint">${ic('circ', 'xs')}No listing: page 2 shows a comparable estimate and the report leads with the potential.</p>`
       : `<div class="field"><label for="ln">Listing link</label><input class="input" id="ln" data-f="link" value="${esc(F.link || '')}" placeholder="Airbnb listing link"></div>`}
@@ -62,7 +62,17 @@ export function mountReports(root, host) {
     return ahead('Generating report', '', true) + errBox() + `<section class="card frm"><h2>${esc(r.title || 'New report')}</h2><p class="lede">${esc(r.owner || '')}${r.owner ? ' · ' : ''}Revenue Potential Report</p>
  <div class="gbar"><i style="width:${pct}%"></i></div><p class="mut sm">${Math.floor(S.el / 60)}:${String(S.el % 60).padStart(2, '0')} elapsed · usually under 5 minutes</p>
  <ol class="gsteps">${STEPS.map(([, s], i) => `<li class="${i < S.step ? 'ok' : i === S.step && !S.err ? 'now' : ''}"><span class="gi">${i < S.step ? ic('check', 'xs') : i === S.step && !S.err ? '<i class="spin"></i>' : i + 1}</span>${s}${i === 1 && S.step > 1 && pick ? `<small>${pick.kept} comps kept, ${Object.values(pick.excluded || {}).reduce((a, b) => a + b, 0)} excluded</small>` : ''}${i === 4 && S.step >= 4 ? '<small>Rendering not set up yet: page 6 uses the top comparable’s photo</small>' : ''}</li>`).join('')}</ol>
- ${S.err ? `<div class="gen"><button class="btn primary" data-a="r-retry">Try again</button><button class="btn" data-a="r-list">Back to reports</button></div>` : ''}</section>`;
+ ${S.err ? `<div class="gen"><button class="btn primary" data-a="r-retry">Try again</button><button class="btn" data-a="r-list">Back to reports</button>${delBtn()}</div>` : `<div class="gen">${S.stopping ? `<span class="mut sm"><i class="spin"></i> Stopping after this step…</span>` : `<button class="btn" data-a="r-stop">Stop</button>`}${delBtn()}</div><p class="mut sm">Stop ends it after the step that’s running, so no more AirROI or AI calls are made.</p>`}${delAsk()}</section>`;
+  }
+  /* Delete, with a plain confirmation first (it can't be undone). */
+  function delBtn() { return S.delAsk ? '' : `<button class="btn dangerline" data-a="r-del">Delete report</button>`; }
+  function delAsk() {
+    return S.delAsk ? `<div class="blk" role="alertdialog" aria-label="Delete report" style="margin-top:12px"><span class="bi">${ic('trash', 'sm')}</span><div><b>Delete this report?</b><p>It’s removed with its uploaded photos and files. This can’t be undone.</p><div class="gen" style="margin-top:8px"><button class="btn danger" data-a="r-del-yes">Delete</button><button class="btn" data-a="r-del-no">Cancel</button></div></div></div>` : '';
+  }
+  function stopped() {
+    const r = S.cur;
+    return ahead(r.title || 'Report', '', true) + errBox() + `<section class="card frm"><div class="blk"><span class="bi">${ic('circ', 'sm')}</span><div><b>${r.stopped ? 'Generation stopped' : 'Generation didn’t finish'}</b><p>${r.stopped ? 'Nothing more ran after you stopped it.' : 'It stopped part way, so no PDF yet.'} Resume to carry on from where it stopped, or delete it.</p></div></div>
+ <div class="gen"><button class="btn primary" data-a="r-resume">Resume</button><button class="btn" data-a="r-list">Back to reports</button>${delBtn()}</div>${delAsk()}</section>`;
   }
 
   /* ---------------- not enough comps ---------------- */
@@ -72,7 +82,7 @@ export function mountReports(root, host) {
     const exN = ex.reduce((a, [, n]) => a + n, 0);
     return ahead(r.title || 'Report', '', true) + errBox() + `<section class="card frm"><div class="blk"><span class="bi">${ic('circ', 'sm')}</span><div><b>Not enough comparable listings</b><p>AirROI found ${p.kept || 0} active ${esc(r.beds || '')}-bed listing${p.kept === 1 ? '' : 's'} ${esc(p.radiusLabel || 'nearby')}. A report needs at least 5, so this one can’t be generated yet.</p></div></div>
  <h3 class="h3">What AirROI found</h3><dl class="kv2"><div><dt>Listings ${esc(p.radiusLabel || 'nearby')}</dt><dd>${p.found ?? 0}</dd></div><div><dt>Kept as comps</dt><dd>${p.kept || 0}</dd></div><div><dt>Excluded</dt><dd>${exN}${ex.length ? ': ' + ex.map(([k, n]) => `${esc(k)} (${n})`).join(', ') : ''}</dd></div></dl>
- <div class="gen"><button class="btn primary" data-a="r-edit-inputs">Edit inputs</button><button class="btn" data-a="r-list">Back to reports</button></div><p class="mut sm">Adding a listing link or the owner’s 12 months of data can help. Nothing was sent.</p></section>`;
+ <div class="gen"><button class="btn primary" data-a="r-edit-inputs">Edit inputs</button><button class="btn" data-a="r-list">Back to reports</button>${delBtn()}</div>${delAsk()}<p class="mut sm">Adding a listing link or the owner’s 12 months of data can help. Nothing was sent.</p></section>`;
   }
 
   /* ---------------- review ---------------- */
@@ -87,7 +97,7 @@ export function mountReports(root, host) {
     const names = pageList();
     const proofOk = !(r.proofMissing || []).length;
     const canExport = proofOk && (r.status === 'ready' || r.status === 'sent');
-    const acts = `<button class="btn ${S.edit ? 'on' : ''}" data-a="r-editmode">${ic('pen', 'sm')}${S.edit ? 'Done editing' : 'Edit text'}</button><button class="btn" data-a="r-export" ${canExport && !S.busy ? '' : 'disabled'}>${S.busy === 'export' ? '<i class="spin"></i>' : ic('dl', 'sm')}Export PDF</button>${r.status === 'sent' ? `<span class="tagr g">${ic('check', 'xs')}Sent ${esc(fmtDate(r.sentAt))}</span>` : `<button class="btn primary" data-a="r-sent" ${r.status === 'ready' && proofOk ? '' : 'disabled'}>Mark as sent</button>`}`;
+    const acts = `${S.delAsk ? '' : `<button class="btn dangerline" data-a="r-del">Delete</button>`}<button class="btn ${S.edit ? 'on' : ''}" data-a="r-editmode">${ic('pen', 'sm')}${S.edit ? 'Done editing' : 'Edit text'}</button><button class="btn" data-a="r-export" ${canExport && !S.busy ? '' : 'disabled'}>${S.busy === 'export' ? '<i class="spin"></i>' : ic('dl', 'sm')}Export PDF</button>${r.status === 'sent' ? `<span class="tagr g">${ic('check', 'xs')}Sent ${esc(fmtDate(r.sentAt))}</span>` : `<button class="btn primary" data-a="r-sent" ${r.status === 'ready' && proofOk ? '' : 'disabled'}>Mark as sent</button>`}`;
     const pagesNav = `<nav class="pnav" aria-label="Pages">${names.map((n, i) => `<button class="${S.page === i ? 'on' : ''}" data-a="r-page" data-v="${i}"><span class="pn">${i + 1}</span><span class="pt">${n}</span>${n === 'Proof' ? (proofOk ? `<span class="pst g">${ic('check', 'xs')}</span>` : '<span class="pst a">Missing</span>') : ''}</button>`).join('')}</nav>`;
     const name = names[S.page];
     const cv = r.cover || {};
@@ -122,7 +132,7 @@ export function mountReports(root, host) {
     const status = r.status === 'sent' ? chip('Sent', 155, .13) : proofOk ? chip('Ready to send', 255, .14) : chip('Ready for review', 65, .14);
     const statusNote = r.status === 'sent' ? `Marked as sent ${esc(fmtDate(r.sentAt))}${r.sentBy ? ` by ${esc(r.sentBy)}` : ''}. Nothing was emailed.` : proofOk ? 'Export the PDF and send it yourself.' : 'The proof screenshots are missing. Export unlocks once both are added.';
     return ahead(`${r.title || 'Report'}${r.owner ? ' · ' + r.owner : ''}`, acts, true) + errBox() + `<div class="rv"><div class="sb"><span>${status}</span><span class="mut sm">${statusNote}</span></div>
- <div class="rgrid">${pagesNav}<div class="pv"><div class="pframe ${S.edit ? 'editing' : ''}"><div class="pscale">${P[S.page] || ''}</div></div>${S.edit ? `<p class="mut sm">${ic('pen', 'xs')}Click any highlighted text to edit it. Changes save as you type.</p>` : ''}${extraBox}</div>${notes}</div></div>`;
+${delAsk()} <div class="rgrid">${pagesNav}<div class="pv"><div class="pframe ${S.edit ? 'editing' : ''}"><div class="pscale">${P[S.page] || ''}</div></div>${S.edit ? `<p class="mut sm">${ic('pen', 'xs')}Click any highlighted text to edit it. Changes save as you type.</p>` : ''}${extraBox}</div>${notes}</div></div>`;
   }
 
   function draw() {
@@ -131,6 +141,7 @@ export function mountReports(root, host) {
     else if (S.view === 'list') c = list();
     else if (S.view === 'new') c = form();
     else if (S.view === 'gen') c = gen();
+    else if (S.view === 'stopped') c = stopped();
     else if (S.view === 'few') c = few();
     else c = review();
     root.innerHTML = `<div class="content">${c}</div><div class="toast" id="rtoast"></div>`;
@@ -161,7 +172,8 @@ export function mountReports(root, host) {
     S.err = ''; S.page = 0; S.edit = false;
     const d = await host.get({ id });
     S.cur = summary(d.report);
-    S.view = view || (S.cur.status === 'needs_data' ? 'few' : S.cur.data ? 'review' : 'gen');
+    S.delAsk = false;
+    S.view = view || (S.cur.status === 'needs_data' ? 'few' : S.cur.stopped ? 'stopped' : S.cur.data && !S.cur.nextStep ? 'review' : 'stopped');
     draw();
   }
   async function runSteps(from = 0) {
@@ -169,6 +181,7 @@ export function mountReports(root, host) {
     clearInterval(timer); timer = setInterval(() => { S.el++; const s = root.querySelector('.gbar + p'); if (s && S.view === 'gen') s.textContent = `${Math.floor(S.el / 60)}:${String(S.el % 60).padStart(2, '0')} elapsed · usually under 5 minutes`; }, 1000);
     try {
       for (let i = from; i < STEPS.length; i++) {
+        if (S.stopping) { clearInterval(timer); S.stopping = false; await open(S.cur.id, 'stopped'); return; }
         S.step = i; draw();
         const out = await host.post({ op: 'step', id: S.cur.id, step: STEPS[i][0] });
         if (i === 1) { const d = await host.get({ id: S.cur.id }); S.cur = summary(d.report); }
@@ -179,8 +192,14 @@ export function mountReports(root, host) {
       await open(S.cur.id, 'review');
       S.page = 0; draw(); toast('Report ready to review');
       loadList().catch(() => {});
-    } catch (e) { clearInterval(timer); S.cur.failedStep = S.step; fail(e); }
+    } catch (e) {
+      clearInterval(timer);
+      if (e && /stopped/i.test(e.message || '')) { S.stopping = false; await open(S.cur.id, 'stopped').catch(fail); return; }
+      if (S.deleted) return;
+      S.cur.failedStep = S.step; fail(e);
+    }
   }
+  const STEP_INDEX = Object.fromEntries(STEPS.map(([k], i) => [k, i]));
   const readDataUrl = file => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(file); });
   /* Photos are resized on this device first, so uploads stay small. */
   const shrink = (file, max = 1600) => new Promise((res, rej) => {
@@ -220,7 +239,7 @@ export function mountReports(root, host) {
     const F = S.form, A = S.mode === 'addr';
     S.err = ''; S.busy = true; draw();
     try {
-      const made = await host.post({ op: 'create', inputs: { mode: A ? 'addr' : 'link', link: F.link, address: F.address, bedrooms: Number(F.bedrooms), bathrooms: Number(F.bathrooms), guests: Number(F.guests), owner: F.owner, ownerEmail: F.ownerEmail } });
+      const made = await host.post({ op: 'create', inputs: { mode: A ? 'addr' : 'link', link: F.link, address: F.address, bedrooms: Number(F.bedrooms), bathrooms: Number(F.bathrooms), guests: Number(F.guests), owner: F.owner, ownerEmail: F.ownerEmail, ...(A && F.lat != null ? { lat: F.lat, lng: F.lng, city: F.city } : {}) } });
       for (const p of S.files.photos) await host.post({ op: 'upload', id: made.id, kind: 'photo', name: p.name, data_url: p.data });
       if (S.files.actuals) await host.post({ op: 'upload', id: made.id, kind: 'actuals', name: S.files.actuals.name, data_url: S.files.actuals.data });
       S.busy = false;
@@ -241,7 +260,36 @@ export function mountReports(root, host) {
     if (a === 'r-noact') { S.files.actuals = null; draw(); return; }
     if (a === 'r-gen') { generate(); return; }
     if (a === 'r-open') { open(b.dataset.id).catch(fail); return; }
-    if (a === 'r-retry') { runSteps(S.cur.failedStep || 0); return; }
+    if (a === 'r-retry') { runSteps(S.cur.failedStep ?? STEP_INDEX[S.cur.nextStep] ?? 0); return; }
+    if (a === 'r-stop') { S.stopping = true; draw(); host.post({ op: 'stop', id: S.cur.id }).catch(fail); return; }
+    if (a === 'r-resume') {
+      try { await host.post({ op: 'resume', id: S.cur.id }); S.el = 0; runSteps(STEP_INDEX[S.cur.nextStep] ?? 0); } catch (err) { fail(err); }
+      return;
+    }
+    if (a === 'r-del') { S.delAsk = true; draw(); return; }
+    if (a === 'r-del-no') { S.delAsk = false; draw(); return; }
+    if (a === 'r-del-yes') {
+      try {
+        S.deleted = true; S.stopping = true; clearInterval(timer);
+        await host.post({ op: 'delete', id: S.cur.id });
+        S.delAsk = false; S.cur = null; S.view = 'list'; S.stopping = false; S.deleted = false;
+        await loadList(); draw(); toast('Report deleted');
+      } catch (err) { S.deleted = false; fail(err); }
+      return;
+    }
+    if (a === 'r-pick') {
+      const box = root.querySelector('#adSug'); if (box) box.hidden = true;
+      const inp = root.querySelector('#ad'); if (inp) inp.setAttribute('aria-expanded', 'false');
+      S.form.address = b.dataset.d; S.form.lat = undefined; S.form.lng = undefined; S.form.city = undefined;
+      if (inp) inp.value = b.dataset.d;
+      try {
+        const d = await host.placeDetails(b.dataset.id);
+        const pl = (d && d.place) || {};
+        if (pl.formatted_address) { S.form.address = pl.formatted_address; if (inp) inp.value = pl.formatted_address; }
+        if (typeof pl.latitude === 'number' && typeof pl.longitude === 'number') { S.form.lat = pl.latitude; S.form.lng = pl.longitude; S.form.city = pl.city || ''; }
+      } catch { /* the server geocodes the typed address instead */ }
+      return;
+    }
     if (a === 'r-edit-inputs') { const I = S.cur.inputs || {}; S.mode = I.mode === 'addr' ? 'addr' : 'link'; S.form = { ...I }; S.files = { photos: [], actuals: null }; S.view = 'new'; S.err = ''; draw(); return; }
     if (a === 'r-page') { S.page = +b.dataset.v; draw(); return; }
     if (a === 'r-editmode') { S.edit = !S.edit; draw(); return; }
@@ -267,7 +315,25 @@ export function mountReports(root, host) {
   });
   root.addEventListener('input', e => {
     const t = e.target;
-    if (t.dataset && t.dataset.f) { S.form[t.dataset.f] = t.value; return; }
+    if (t.dataset && t.dataset.f) {
+      S.form[t.dataset.f] = t.value;
+      if (t.dataset.f === 'address') {
+        /* A typed change drops a location picked earlier; suggestions follow the typing. */
+        S.form.lat = undefined; S.form.lng = undefined; S.form.city = undefined;
+        clearTimeout(sugT);
+        const q = t.value.trim();
+        const box = root.querySelector('#adSug');
+        if (q.length < 3 || !host.places) { if (box) box.hidden = true; t.setAttribute('aria-expanded', 'false'); return; }
+        sugT = setTimeout(async () => {
+          let list = [];
+          try { list = await host.places(q); } catch { list = []; }
+          if (!box || root.querySelector('#ad')?.value.trim() !== q) return;
+          box.innerHTML = list.slice(0, 6).map(p => `<button type="button" role="option" data-a="r-pick" data-id="${esc(p.place_id)}" data-d="${esc(p.description)}">${ic('pin', 'xs')}${esc(p.description)}</button>`).join('');
+          box.hidden = !list.length; t.setAttribute('aria-expanded', String(!!list.length));
+        }, 250);
+      }
+      return;
+    }
     if (t.dataset && t.dataset.k === 'q') { S.q = t.value; const pos = t.selectionStart; draw(); const n = root.querySelector('[data-k="q"]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
     if (t.dataset && t.dataset.k === 'notes') { S.cur.notes = t.value; clearTimeout(saveT); saveT = setTimeout(() => host.post({ op: 'save', id: S.cur.id, notes: S.cur.notes }).catch(fail), 700); return; }
     const ed = t.closest && t.closest('.pscale [data-edit]');
@@ -277,6 +343,9 @@ export function mountReports(root, host) {
       const key = ed.dataset.k, val = ed.textContent;
       clearTimeout(saveT); saveT = setTimeout(() => host.post({ op: 'save', id: S.cur.id, text: { [key]: val } }).catch(fail), 700);
     }
+  });
+  root.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { const box = root.querySelector('#adSug'); if (box && !box.hidden) { box.hidden = true; root.querySelector('#ad')?.setAttribute('aria-expanded', 'false'); } }
   });
   root.addEventListener('change', async e => {
     const t = e.target;

@@ -37,6 +37,10 @@ export type ReportInputs = {
   guests?: number;
   owner?: string;
   ownerEmail?: string;
+  /** From the address suggestion picked on the New report screen (Google Places), so no second lookup is needed. */
+  lat?: number;
+  lng?: number;
+  city?: string;
 };
 type Row = {
   id: string;
@@ -208,6 +212,9 @@ export async function createReport(inputs: ReportInputs, by: string, links: { le
     guests: Number(inputs.guests) || undefined,
     owner: str(inputs.owner),
     ownerEmail: str(inputs.ownerEmail),
+    ...(Number.isFinite(Number(inputs.lat)) && Number.isFinite(Number(inputs.lng)) && (Number(inputs.lat) || Number(inputs.lng))
+      ? { lat: Number(inputs.lat), lng: Number(inputs.lng), city: str(inputs.city) }
+      : {}),
   };
   if (mode === "link") {
     if (!clean.link) throw new Error("Paste the listing link.");
@@ -279,6 +286,7 @@ export type Step = (typeof STEPS)[number];
 
 export async function runStep(reportId: string, step: Step): Promise<{ status: ReportStatus; message?: string }> {
   const r = await row(reportId);
+  if (r.tiers?.stopped) throw Object.assign(new Error("This report was stopped. Resume it to carry on."), { stopped: true });
   const I = r.inputs;
   const res = { ...(r.airroi_results || {}) } as Record<string, unknown>;
   const tiers = { ...(r.tiers || {}) } as Record<string, unknown>;
@@ -315,6 +323,8 @@ export async function runStep(reportId: string, step: Step): Promise<{ status: R
       };
       lat = subject.lat; lng = subject.lng; locality = subject.locality;
       if (lat == null || lng == null) throw new Error("AirROI has no location for this listing, so comparables can't be found. Try Address only.");
+    } else if (Number.isFinite(Number(I.lat)) && Number.isFinite(Number(I.lng)) && (Number(I.lat) || Number(I.lng))) {
+      lat = Number(I.lat); lng = Number(I.lng); locality = String(I.city || "");
     } else {
       const g = await geocode(I.address || "");
       if (!g) throw new Error("That address couldn't be found on the map. Check it and try again.");
@@ -496,6 +506,39 @@ async function chooseCover(r: Row, own: string[], subject: Listing | null): Prom
   return { url: "", source: "none", credit: "", streetview: sv };
 }
 
+/** Stop: no further step runs (a step already running finishes). Resume clears it. */
+export async function setReportStopped(id: string, stopped: boolean) {
+  const r = await row(id);
+  const tiers = { ...(r.tiers || {}) };
+  if (stopped) tiers.stopped = true;
+  else delete tiers.stopped;
+  await patch(id, { tiers });
+}
+
+/** Delete: the report and every file kept for it (photos, owner data, Street View cover). Shared proof screenshots stay. */
+export async function deleteReport(id: string) {
+  await row(id);
+  const paths: string[] = [];
+  for (const dir of [id, `${id}/photos`]) {
+    const { data } = await db().storage.from(BUCKET).list(dir, { limit: 1000 });
+    for (const f of data ?? []) if (f.id) paths.push(`${dir}/${f.name}`);
+  }
+  if (paths.length) await db().storage.from(BUCKET).remove(paths);
+  const { error } = await db().from("client_reports").delete().eq("id", id);
+  if (error) throw missingSql(error);
+}
+
+/** Where generating stopped: the first step whose output isn't saved yet. */
+function nextStep(r: Row): Step | null {
+  if (!Array.isArray(r.airroi_results?.comparables)) return "data";
+  if (!r.tiers?.pick) return "comps";
+  if (r.status === "needs_data") return null;
+  if (!r.tiers?.look) return "score";
+  if (!r.page_text?.["p2.byNumbers"]) return "write";
+  if (r.status === "draft") return "render";
+  return null;
+}
+
 export async function setReportCover(id: string, choice: "none" | "auto") {
   const r = await row(id);
   await patch(id, { tiers: { ...(r.tiers || {}), cover: choice === "none" ? "none" : "auto" } });
@@ -556,6 +599,8 @@ export async function getReport(id: string) {
     text,
     proofMissing,
     pdfAt: r.pdf_generated_at,
+    stopped: !!r.tiers?.stopped,
+    nextStep: nextStep(r),
     cover: cover ? { source: cover.source, choice: r.tiers?.cover === "none" ? "none" : "auto", streetview: cover.streetview?.status || (r.tiers?.streetview as StreetView | undefined)?.status || "" } : null,
     logo: R1_LOGO,
   };

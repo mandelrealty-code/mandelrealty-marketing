@@ -47,6 +47,8 @@ import {
   createReport,
   markReportExported,
   setReportCover,
+  setReportStopped,
+  deleteReport,
   getReport,
   listReports,
   markReportSent,
@@ -1729,6 +1731,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(200).json({ ok: true });
         }
         if (op === "export") return res.status(200).json(await markReportExported(id));
+        if (op === "stop" || op === "resume") {
+          await setReportStopped(id, op === "stop");
+          return res.status(200).json({ ok: true });
+        }
+        if (op === "delete") {
+          await deleteReport(id);
+          return res.status(200).json({ ok: true });
+        }
         if (op === "cover") {
           await setReportCover(id, str(body.choice) === "none" ? "none" : "auto");
           return res.status(200).json({ ok: true });

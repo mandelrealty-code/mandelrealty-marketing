@@ -108,4 +108,13 @@ const order = server.slice(server.indexOf("async function chooseCover"), server.
 const at = (t: string) => order.indexOf(t);
 if (!(at('cover === "none"') < at("own[0]") && at("own[0]") < at("subject?.photos?.[0]") && at("subject?.photos?.[0]") < at("streetViewCover("))) fail("cover order: no-photo choice, uploaded, listing, Street View");
 
+// Stop and delete: a stopped report runs no further step (so no more AirROI or AI calls); delete removes its files too.
+const step = server.slice(server.indexOf("export async function runStep"), server.indexOf('if (step === "data")'));
+if (!/tiers\?\.stopped/.test(step)) fail("a stopped report must refuse the next step before any AirROI or AI call");
+const del = server.slice(server.indexOf("export async function deleteReport"), server.indexOf("function nextStep"));
+if (!/storage\.from\(BUCKET\)\.remove/.test(del) || !/from\("client_reports"\)\.delete/.test(del)) fail("delete removes the files and the row");
+if (/PROOF_BEFORE|PROOF_AFTER|proof\//.test(del)) fail("delete must not touch the shared proof screenshots");
+// A picked address suggestion skips the server geocode.
+if (!/Number\(I\.lat\)/.test(server)) fail("the picked address location is used");
+
 console.log("Report 1 harness passed.");
