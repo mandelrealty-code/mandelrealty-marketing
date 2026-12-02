@@ -391,6 +391,16 @@ async function airroiGet(path: string, params: Record<string, string | number | 
   return parseAirroiResponse(res);
 }
 
+/** The listing snapshot mapper, for the admin Reports pipeline. */
+export function mapAirroiListing(data: Record<string, unknown>): AirroiListingSnapshot {
+  return mapListing(data);
+}
+
+/** Raw AirROI GET for the admin Reports pipeline (shared/reports), which logs and budgets its own calls. */
+export async function airroiRawGet(path: string, params: Record<string, string | number | undefined>): Promise<Record<string, unknown>> {
+  return airroiGet(path, params);
+}
+
 async function airroiPost(path: string, body: Record<string, unknown>) {
   const url = path.startsWith("http") ? path : `${AIRROI_BASE}${path}`;
   const res = await fetch(url, {

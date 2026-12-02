@@ -42,6 +42,21 @@ import {
 import { getClientReview, getGoLive, markReviewSent, setGoLiveTick, signOffGoLive, waiveReviewItem } from "../pm/ownerReview.js";
 import { getProcurement, procurementAction } from "../pm/procurement.js";
 import { appSetupCounts, launchInfo } from "../pm/unitStravo.js";
+import {
+  STEPS as REPORT_STEPS,
+  createReport,
+  exportReportPdf,
+  getReport,
+  listReports,
+  markReportSent,
+  removeReportFile,
+  reportsUsage,
+  runStep as runReportStep,
+  saveReportText,
+  uploadReportFile,
+  type ReportInputs,
+  type Step as ReportStep,
+} from "../reports/report1Server.js";
 import { torontoToday } from "../copilot/time.js";
 import { boardAction, boardOpen, boardPayload, TasksNotReady } from "../copilot/taskBoardApi.js";
 import {
@@ -610,6 +625,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           task_type: task_type || undefined,
         });
         return res.status(200).json({ tasks });
+      }
+      if (resource === "reports") {
+        /* Reports tab (Report 1): partners only, like everything behind this admin session. */
+        const id = typeof req.query.id === "string" ? req.query.id.trim() : "";
+        if (req.query.op === "usage") return res.status(200).json(await reportsUsage());
+        if (id) return res.status(200).json({ report: await getReport(id) });
+        return res.status(200).json({ reports: await listReports(), usage: await reportsUsage().catch(() => null) });
       }
       if (resource === "onboarding") {
         const op =
@@ -1668,6 +1690,47 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
+      if (resource === "reports") {
+        const op = str(body.op);
+        let by = "Admin";
+        try {
+          const partner = await loadPartnerFromSessionToken(getSessionFromRequest(req.headers.cookie));
+          by = (partner?.name || "").trim().split(/\s+/)[0] || "Admin";
+        } catch {
+          by = "Admin";
+        }
+        const id = str(body.id);
+        if (op === "create") {
+          return res.status(200).json(await createReport((body.inputs || {}) as ReportInputs, by, { leadId: str(body.lead_id) || undefined, clientId: str(body.client_id) || undefined }));
+        }
+        if (!id && op !== "upload_proof") return res.status(400).json({ error: "id required." });
+        if (op === "upload") {
+          const kind = str(body.kind);
+          if (kind !== "photo" && kind !== "actuals") return res.status(400).json({ error: "Unknown file kind." });
+          return res.status(200).json(await uploadReportFile(id, kind, str(body.name), str(body.data_url)));
+        }
+        if (op === "upload_proof") {
+          const kind = str(body.kind);
+          if (kind !== "proof_before" && kind !== "proof_after") return res.status(400).json({ error: "Unknown file kind." });
+          return res.status(200).json(await uploadReportFile(id, kind, str(body.name), str(body.data_url)));
+        }
+        if (op === "remove_file") {
+          await removeReportFile(id, str(body.kind) === "actuals" ? "actuals" : "photo", Number(body.index));
+          return res.status(200).json({ ok: true });
+        }
+        if (op === "step") {
+          const step = str(body.step) as ReportStep;
+          if (!REPORT_STEPS.includes(step)) return res.status(400).json({ error: "Unknown step." });
+          return res.status(200).json(await runReportStep(id, step));
+        }
+        if (op === "save") {
+          await saveReportText(id, (body.text || {}) as Record<string, string>, body.notes === undefined ? undefined : str(body.notes));
+          return res.status(200).json({ ok: true });
+        }
+        if (op === "export") return res.status(200).json(await exportReportPdf(id));
+        if (op === "mark_sent") return res.status(200).json(await markReportSent(id, by));
+        return res.status(400).json({ error: "Unknown op." });
+      }
       if (resource === "onboarding") {
         const unit = str(body.unit_id);
         if (op === "add_unit") {

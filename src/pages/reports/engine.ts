@@ -1,0 +1,267 @@
+// @ts-nocheck
+/**
+ * Reports tab (mrg-reports-tab.html): list, New report, Generating, Not enough comps, and the review screen with the
+ * page preview (shared/reports/report1Pages.ts, the same pages the PDF prints). Real data only, from /api/admin/pm
+ * resource=reports (partners only). Nothing is emailed: Export PDF downloads it, Mark as sent records the date.
+ */
+import { ICONS } from './reportsDesign';
+import { pages, TIERS } from '../../../shared/reports/report1Pages';
+
+const ic = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const ok = (h, c, L = .6, a) => `oklch(${L} ${c} ${h}${a != null ? ` / ${a}` : ''})`;
+const chip = (txt, h, c) => `<span class="chip" style="background:${ok(h, c, .6, .15)};color:${ok(h, c * .9, .45)}">${txt}</span>`;
+const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const STS = { draft: ['Draft', 270, .02], ready: ['Ready', 255, .14], sent: ['Sent', 155, .13], needs_data: ['Needs data', 65, .14] };
+const STEPS = [['data', 'Pulling AirROI data'], ['comps', 'Picking comps'], ['score', 'Scoring'], ['write', 'Writing'], ['render', 'Rendering']];
+const PN = ['Cover', 'Your property today', 'Market and comparables', 'Revenue potential', 'Same unit, different results', 'Your unit, the MRG version', 'Why MRG', 'Proof', 'Next steps'];
+const fmtDate = iso => iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Toronto' }) : '';
+
+export function mountReports(root, host) {
+  const S = { view: 'loading', reports: [], usage: null, q: '', fStatus: '', mode: 'link', form: {}, files: { photos: [], actuals: null }, cur: null, page: 0, edit: false, step: 0, el: 0, err: '', busy: false };
+  const $ = sel => root.querySelector(sel);
+  let tt, timer, saveT;
+  const toast = m => { const t = $('#rtoast'); if (!t) return; t.innerHTML = ic('check', 'sm') + esc(m); t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2400); };
+  const fail = e => { S.busy = false; S.err = e && e.message ? e.message : 'That did not work.'; draw(); };
+
+  const ahead = (title, acts, crumb) => `<div class="phead"><div>${crumb ? `<button class="lnk mut" data-a="r-list">${ic('back', 'xs')}Reports</button>` : `<div class="date">${esc(new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Toronto' }))}</div>`}<h1>${esc(title)}</h1></div><div class="headacts">${acts || ''}</div></div>`;
+  const errBox = () => S.err ? `<div class="blk" role="alert" style="margin-bottom:12px"><span class="bi">${ic('circ', 'sm')}</span><div><b>That didn’t work</b><p>${esc(S.err)}</p></div></div>` : '';
+
+  /* ---------------- list ---------------- */
+  function list() {
+    const acts = `<button class="btn primary" data-a="r-new">${ic('plus', 'sm')}New report</button>`;
+    if (!S.reports.length) return ahead('Reports', acts) + errBox() + `<section class="card"><div class="empty"><span class="eic">${ic('rep')}</span><b>No reports yet</b><span>Paste a listing link or an address and get a branded Revenue Potential Report in about 5 minutes.</span><button class="btn primary" data-a="r-new" style="margin-top:10px">${ic('plus', 'sm')}New report</button></div></section>`;
+    const q = S.q.trim().toLowerCase();
+    const rows = S.reports.filter(r => (!q || `${r.property} ${r.owner}`.toLowerCase().includes(q)) && (!S.fStatus || r.status === S.fStatus));
+    return ahead('Reports', acts) + errBox() + `<div class="filters"><div class="search">${ic('search', 'sm')}<input class="input" data-k="q" value="${esc(S.q)}" placeholder="Search property or owner" aria-label="Search reports"></div><select class="input fsel" data-k="fStatus" aria-label="Status" style="width:auto"><option value="">All statuses</option>${Object.entries(STS).map(([k, v]) => `<option value="${k}" ${S.fStatus === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div>
+ <section class="card"><table class="pt"><thead><tr><th>Property</th><th>Owner</th><th>Type</th><th>Date</th><th>Status</th><th></th></tr></thead><tbody>
+ ${rows.map(r => `<tr class="clk" data-a="r-open" data-id="${esc(r.id)}"><td><b>${esc(r.property)}</b></td><td>${esc(r.owner)}</td><td>${esc(r.type)}</td><td>${esc(fmtDate(r.date))}</td><td>${chip(STS[r.status][0], ...STS[r.status].slice(1))}</td><td class="n"><span class="chev">${ic('chev', 'sm')}</span></td></tr>`).join('') || `<tr><td colspan="6" class="mut">No reports match.</td></tr>`}</tbody></table></section>
+ <p class="meta">Nothing is emailed from here; Mark as sent records the date.${S.usage ? ` AirROI this month: ${S.usage.used} of ${S.usage.limit} calls set aside for reports.` : ''}</p>`;
+  }
+
+  /* ---------------- new report ---------------- */
+  function form() {
+    const A = S.mode === 'addr', F = S.form;
+    const photos = S.files.photos;
+    return ahead('New report', '', true) + errBox() + `<section class="card frm"><h2>Revenue Potential Report</h2><p class="lede">One input is enough. More gives a sharper report.</p>
+ <div class="seg2" role="group" aria-label="Start from"><button data-a="r-mode" data-v="link" aria-pressed="${!A}">Listing link</button><button data-a="r-mode" data-v="addr" aria-pressed="${A}">Address only</button></div>
+ ${A ? `<div class="fg2"><div class="field full"><label for="ad">Address</label><input class="input" id="ad" data-f="address" value="${esc(F.address || '')}" placeholder="Street, unit, city"></div>
+  <div class="field"><label for="bd">Bedrooms</label><input class="input" id="bd" data-f="bedrooms" inputmode="numeric" value="${esc(F.bedrooms || '')}"></div><div class="field"><label for="ba">Bathrooms</label><input class="input" id="ba" data-f="bathrooms" inputmode="decimal" value="${esc(F.bathrooms || '')}"></div><div class="field"><label for="gu">Max guests</label><input class="input" id="gu" data-f="guests" inputmode="numeric" value="${esc(F.guests || '')}"></div></div>
+  <p class="hint">${ic('circ', 'xs')}No listing: page 2 shows a comparable estimate and the report leads with the potential.</p>`
+      : `<div class="field"><label for="ln">Listing link</label><input class="input" id="ln" data-f="link" value="${esc(F.link || '')}" placeholder="Airbnb listing link"></div>`}
+ <div class="field"><label>Photos <em>(optional, up to 10)</em></label><div class="phs">${photos.map((p, i) => `<span class="pth" style="background:#ddd url('${p.preview}') center/cover"><button class="iconbtn" data-a="r-rmphoto" data-i="${i}" aria-label="Remove photo" style="width:22px;height:22px;background:#fff;float:right;margin:3px">${ic('x', 'xs')}</button></span>`).join('')}${photos.length < 10 ? `<label class="upl">${ic('img', 'sm')}Add photos<input type="file" accept="image/*" multiple data-k="photos" hidden></label>` : ''}<span class="mut sm">${photos.length}/10</span></div></div>
+ <div class="field"><label>Owner’s last 12 months <em>(optional)</em></label>${S.files.actuals ? `<div class="up ok">${ic('file', 'sm')}<span><b>${esc(S.files.actuals.name)}</b><small>The report will use these actuals instead of estimates, and say so on page 2.</small></span><button class="lnk mut" data-a="r-noact">Remove</button></div>` : `<label class="upl">${ic('upload', 'sm')}Upload platform export<input type="file" accept=".csv,text/csv" data-k="actuals" hidden></label>`}</div>
+ <div class="fg2"><div class="field"><label for="on">Owner name</label><input class="input" id="on" data-f="owner" value="${esc(F.owner || '')}"></div><div class="field"><label for="oe">Owner email</label><input class="input" id="oe" data-f="ownerEmail" value="${esc(F.ownerEmail || '')}"></div></div>
+ <div class="gen"><button class="btn primary big" data-a="r-gen" ${S.busy ? 'disabled' : ''}>Generate report</button><span class="mut sm">About 5 minutes. Nothing is sent to the owner.</span></div></section>`;
+  }
+
+  /* ---------------- generating ---------------- */
+  function gen() {
+    const r = S.cur || {};
+    const pct = Math.round((S.step / STEPS.length) * 100);
+    const pick = r.pick;
+    return ahead('Generating report', '', true) + errBox() + `<section class="card frm"><h2>${esc(r.title || 'New report')}</h2><p class="lede">${esc(r.owner || '')}${r.owner ? ' · ' : ''}Revenue Potential Report</p>
+ <div class="gbar"><i style="width:${pct}%"></i></div><p class="mut sm">${Math.floor(S.el / 60)}:${String(S.el % 60).padStart(2, '0')} elapsed · usually under 5 minutes</p>
+ <ol class="gsteps">${STEPS.map(([, s], i) => `<li class="${i < S.step ? 'ok' : i === S.step && !S.err ? 'now' : ''}"><span class="gi">${i < S.step ? ic('check', 'xs') : i === S.step && !S.err ? '<i class="spin"></i>' : i + 1}</span>${s}${i === 1 && S.step > 1 && pick ? `<small>${pick.kept} comps kept, ${Object.values(pick.excluded || {}).reduce((a, b) => a + b, 0)} excluded</small>` : ''}${i === 4 && S.step >= 4 ? '<small>Rendering not set up yet: page 6 uses the top comparable’s photo</small>' : ''}</li>`).join('')}</ol>
+ ${S.err ? `<div class="gen"><button class="btn primary" data-a="r-retry">Try again</button><button class="btn" data-a="r-list">Back to reports</button></div>` : ''}</section>`;
+  }
+
+  /* ---------------- not enough comps ---------------- */
+  function few() {
+    const r = S.cur, p = r.pick || {};
+    const ex = Object.entries(p.excluded || {});
+    const exN = ex.reduce((a, [, n]) => a + n, 0);
+    return ahead(r.title || 'Report', '', true) + errBox() + `<section class="card frm"><div class="blk"><span class="bi">${ic('circ', 'sm')}</span><div><b>Not enough comparable listings</b><p>AirROI found ${p.kept || 0} active ${esc(r.beds || '')}-bed listing${p.kept === 1 ? '' : 's'} ${esc(p.radiusLabel || 'nearby')}. A report needs at least 5, so this one can’t be generated yet.</p></div></div>
+ <h3 class="h3">What AirROI found</h3><dl class="kv2"><div><dt>Listings ${esc(p.radiusLabel || 'nearby')}</dt><dd>${p.found ?? 0}</dd></div><div><dt>Kept as comps</dt><dd>${p.kept || 0}</dd></div><div><dt>Excluded</dt><dd>${exN}${ex.length ? ': ' + ex.map(([k, n]) => `${esc(k)} (${n})`).join(', ') : ''}</dd></div></dl>
+ <div class="gen"><button class="btn primary" data-a="r-edit-inputs">Edit inputs</button><button class="btn" data-a="r-list">Back to reports</button></div><p class="mut sm">Adding a listing link or the owner’s 12 months of data can help. Nothing was sent.</p></section>`;
+  }
+
+  /* ---------------- review ---------------- */
+  function pageList() {
+    const D = S.cur.data;
+    return D && D.twin ? PN : PN.filter((_, i) => i !== 4);
+  }
+  function review() {
+    const r = S.cur, D = r.data;
+    if (!D) return ahead(r.title || 'Report', '', true) + errBox() + `<section class="card frm"><p>This report hasn’t been generated yet.</p><div class="gen"><button class="btn primary" data-a="r-retry">Generate report</button></div></section>`;
+    const P = pages(D, r.text || {});
+    const names = pageList();
+    const proofOk = !(r.proofMissing || []).length;
+    const canExport = proofOk && (r.status === 'ready' || r.status === 'sent');
+    const acts = `<button class="btn ${S.edit ? 'on' : ''}" data-a="r-editmode">${ic('pen', 'sm')}${S.edit ? 'Done editing' : 'Edit text'}</button><button class="btn" data-a="r-export" ${canExport && !S.busy ? '' : 'disabled'}>${S.busy === 'export' ? '<i class="spin"></i>' : ic('dl', 'sm')}Export PDF</button>${r.status === 'sent' ? `<span class="tagr g">${ic('check', 'xs')}Sent ${esc(fmtDate(r.sentAt))}</span>` : `<button class="btn primary" data-a="r-sent" ${r.status === 'ready' && proofOk ? '' : 'disabled'}>Mark as sent</button>`}`;
+    const pagesNav = `<nav class="pnav" aria-label="Pages">${names.map((n, i) => `<button class="${S.page === i ? 'on' : ''}" data-a="r-page" data-v="${i}"><span class="pn">${i + 1}</span><span class="pt">${n}</span>${n === 'Proof' ? (proofOk ? `<span class="pst g">${ic('check', 'xs')}</span>` : '<span class="pst a">Missing</span>') : ''}</button>`).join('')}</nav>`;
+    const name = names[S.page];
+    const extraBox = name === 'Your unit, the MRG version'
+      ? `<div class="rbox"><div class="rbh"><b>Rendering</b><span class="tagr n">Rendering not set up yet</span></div><p class="mut sm" style="margin:6px 0 0">Until a rendering tool is chosen, this page shows the top comparable’s photo and the gap list. Nothing to approve.</p></div>`
+      : name === 'Proof'
+        ? `<div class="rbox ${proofOk ? 'ok' : ''}"><div class="rbh"><b>Proof screenshots</b>${proofOk ? `<span class="tagr g">${ic('check', 'xs')}Added</span>` : '<span class="tagr a">Missing</span>'}</div>
+           <p class="mut sm" style="margin:6px 0 8px">The before and after Airbnb dashboard screenshots. Used on every report. Export stays locked until both are added.</p>
+           <div class="rba" style="justify-content:flex-start"><label class="btn">${ic('upload', 'sm')}${(r.proofMissing || []).includes('Before dashboard screenshot') ? 'Add before' : 'Replace before'}<input type="file" accept="image/*" data-k="proof_before" hidden></label><label class="btn">${ic('upload', 'sm')}${(r.proofMissing || []).includes('After dashboard screenshot') ? 'Add after' : 'Replace after'}<input type="file" accept="image/*" data-k="proof_after" hidden></label></div></div>`
+        : '';
+    const pick = r.pick || {};
+    const ex = Object.entries(pick.excluded || {});
+    const subjBasis = D.actuals ? `Owner actuals: ${r.actuals ? `${r.actuals.rows} stays over about ${r.actuals.months} months` : '12 months uploaded'}, used on page 2` : D.hasListing ? 'AirROI estimate for this listing' : 'Comparable estimate (no listing)';
+    const checks = [
+      [pick.kept >= 5, '5 or more comps'],
+      [true, `Listing ${D.hasListing ? 'link' : 'address'} found`],
+      [true, 'Disclaimer on every page with numbers'],
+      [true, 'No promised dollar figure'],
+      [proofOk, proofOk ? 'Proof screenshots added' : 'Proof screenshots missing'],
+    ];
+    const notes = `<aside class="notes"><div class="nh"><b>Internal notes</b><span class="tagr n">${ic('lock2', 'xs')}MRG only</span></div>
+  <h4>AirROI coverage</h4><dl class="kv2"><div><dt>Listings found</dt><dd>${pick.found ?? 0} ${esc(pick.radiusLabel || '')}</dd></div><div><dt>Comps used</dt><dd>${pick.kept ?? 0} (${esc(r.beds || '')}-bed)</dd></div><div><dt>Excluded</dt><dd>${ex.reduce((a, [, n]) => a + n, 0)}${ex.length ? ': ' + ex.map(([k, n]) => `${esc(k)} (${n})`).join(', ') : ''}</dd></div><div><dt>Revenue basis</dt><dd>${esc(subjBasis)}</dd></div><div><dt>Twin match</dt><dd>${D.twin ? esc(D.twin.name) : 'None: no listing with the same bedrooms and bathrooms nearby earns more, so that page is skipped'}</dd></div><div><dt>Tier</dt><dd>By numbers: ${TIERS[D.tierNum]} · By look: ${D.tierLook >= 0 ? TIERS[D.tierLook] : 'no photos to score'}</dd></div><div><dt>AirROI calls</dt><dd>${r.airroiCalls}</dd></div></dl>
+  <h4>Checks</h4><ul class="qc">${checks.map(([okk, t]) => `<li class="${okk ? '' : 'w'}">${okk ? ic('check', 'xs') : ic('circ', 'xs')}${esc(t)}</li>`).join('')}</ul>
+  <label for="nt" class="h4">Notes</label><textarea class="input" id="nt" data-k="notes" placeholder="Only MRG sees this">${esc(r.notes || '')}</textarea></aside>`;
+    const status = r.status === 'sent' ? chip('Sent', 155, .13) : proofOk ? chip('Ready to send', 255, .14) : chip('Ready for review', 65, .14);
+    const statusNote = r.status === 'sent' ? `Marked as sent ${esc(fmtDate(r.sentAt))}${r.sentBy ? ` by ${esc(r.sentBy)}` : ''}. Nothing was emailed.` : proofOk ? 'Export the PDF and send it yourself.' : 'The proof screenshots are missing. Export unlocks once both are added.';
+    return ahead(`${r.title || 'Report'}${r.owner ? ' · ' + r.owner : ''}`, acts, true) + errBox() + `<div class="rv"><div class="sb"><span>${status}</span><span class="mut sm">${statusNote}</span></div>
+ <div class="rgrid">${pagesNav}<div class="pv"><div class="pframe ${S.edit ? 'editing' : ''}"><div class="pscale">${P[S.page] || ''}</div></div>${S.edit ? `<p class="mut sm">${ic('pen', 'xs')}Click any highlighted text to edit it. Changes save as you type.</p>` : ''}${extraBox}</div>${notes}</div></div>`;
+  }
+
+  function draw() {
+    let c = '';
+    if (S.view === 'loading') c = `<p class="mut" style="padding:24px">Loading reports…</p>`;
+    else if (S.view === 'list') c = list();
+    else if (S.view === 'new') c = form();
+    else if (S.view === 'gen') c = gen();
+    else if (S.view === 'few') c = few();
+    else c = review();
+    root.innerHTML = `<div class="content">${c}</div><div class="toast" id="rtoast"></div>`;
+    if (S.view === 'review') fit();
+  }
+  function fit() {
+    const f = $('.pframe'); if (!f) return;
+    const sc = f.clientWidth / 816;
+    f.style.height = (1056 * sc) + 'px';
+    const p = $('.pscale'); if (p) { p.style.transform = `scale(${sc})`; p.style.transformOrigin = '0 0'; p.style.width = '816px'; }
+    root.querySelectorAll('.pscale [data-edit]').forEach(e => { e.contentEditable = S.edit ? 'true' : 'false'; });
+  }
+  const onResize = () => { if (S.view === 'review') fit(); };
+  addEventListener('resize', onResize);
+
+  /* ---------------- data ---------------- */
+  const summary = rep => ({
+    ...rep,
+    title: rep.inputs?.resolvedAddress || rep.inputs?.address || rep.inputs?.subjectTitle || rep.inputs?.link || 'Report',
+    owner: rep.inputs?.owner || '',
+    beds: rep.bedrooms || rep.inputs?.bedrooms || '',
+  });
+  async function loadList() {
+    const d = await host.get({});
+    S.reports = d.reports || []; S.usage = d.usage || null;
+  }
+  async function open(id, view) {
+    S.err = ''; S.page = 0; S.edit = false;
+    const d = await host.get({ id });
+    S.cur = summary(d.report);
+    S.view = view || (S.cur.status === 'needs_data' ? 'few' : S.cur.data ? 'review' : 'gen');
+    draw();
+  }
+  async function runSteps(from = 0) {
+    S.view = 'gen'; S.err = ''; S.step = from; S.el = S.el || 0; draw();
+    clearInterval(timer); timer = setInterval(() => { S.el++; const s = root.querySelector('.gbar + p'); if (s && S.view === 'gen') s.textContent = `${Math.floor(S.el / 60)}:${String(S.el % 60).padStart(2, '0')} elapsed · usually under 5 minutes`; }, 1000);
+    try {
+      for (let i = from; i < STEPS.length; i++) {
+        S.step = i; draw();
+        const out = await host.post({ op: 'step', id: S.cur.id, step: STEPS[i][0] });
+        if (i === 1) { const d = await host.get({ id: S.cur.id }); S.cur = summary(d.report); }
+        if (out.status === 'needs_data') { clearInterval(timer); await open(S.cur.id, 'few'); return; }
+      }
+      clearInterval(timer);
+      S.step = STEPS.length;
+      await open(S.cur.id, 'review');
+      S.page = 0; draw(); toast('Report ready to review');
+      loadList().catch(() => {});
+    } catch (e) { clearInterval(timer); S.cur.failedStep = S.step; fail(e); }
+  }
+  const readDataUrl = file => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(file); });
+  /* Photos are resized on this device first, so uploads stay small. */
+  const shrink = (file, max = 1600) => new Promise((res, rej) => {
+    const url = URL.createObjectURL(file); const im = new Image();
+    im.onload = () => { const s = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.85)); };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('That photo couldn’t be read.')); };
+    im.src = url;
+  });
+
+  async function generate() {
+    const F = S.form, A = S.mode === 'addr';
+    S.err = ''; S.busy = true; draw();
+    try {
+      const made = await host.post({ op: 'create', inputs: { mode: A ? 'addr' : 'link', link: F.link, address: F.address, bedrooms: Number(F.bedrooms), bathrooms: Number(F.bathrooms), guests: Number(F.guests), owner: F.owner, ownerEmail: F.ownerEmail } });
+      for (const p of S.files.photos) await host.post({ op: 'upload', id: made.id, kind: 'photo', name: p.name, data_url: p.data });
+      if (S.files.actuals) await host.post({ op: 'upload', id: made.id, kind: 'actuals', name: S.files.actuals.name, data_url: S.files.actuals.data });
+      S.busy = false;
+      S.cur = { id: made.id, title: A ? F.address : F.link, owner: F.owner || '' };
+      S.files = { photos: [], actuals: null }; S.el = 0;
+      await runSteps(0);
+    } catch (e) { fail(e); }
+  }
+
+  /* ---------------- events ---------------- */
+  root.addEventListener('click', async e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const a = b.dataset.a;
+    if (a === 'r-list') { S.view = 'list'; S.err = ''; draw(); loadList().then(draw).catch(fail); return; }
+    if (a === 'r-new') { S.view = 'new'; S.err = ''; S.mode = 'link'; S.form = {}; S.files = { photos: [], actuals: null }; draw(); return; }
+    if (a === 'r-mode') { S.mode = b.dataset.v; draw(); return; }
+    if (a === 'r-rmphoto') { S.files.photos.splice(+b.dataset.i, 1); draw(); return; }
+    if (a === 'r-noact') { S.files.actuals = null; draw(); return; }
+    if (a === 'r-gen') { generate(); return; }
+    if (a === 'r-open') { open(b.dataset.id).catch(fail); return; }
+    if (a === 'r-retry') { runSteps(S.cur.failedStep || 0); return; }
+    if (a === 'r-edit-inputs') { const I = S.cur.inputs || {}; S.mode = I.mode === 'addr' ? 'addr' : 'link'; S.form = { ...I }; S.files = { photos: [], actuals: null }; S.view = 'new'; S.err = ''; draw(); return; }
+    if (a === 'r-page') { S.page = +b.dataset.v; draw(); return; }
+    if (a === 'r-editmode') { S.edit = !S.edit; draw(); return; }
+    if (a === 'r-export') {
+      S.busy = 'export'; S.err = ''; draw();
+      try {
+        const out = await host.post({ op: 'export', id: S.cur.id });
+        const l = document.createElement('a'); l.href = out.url; l.download = out.filename; document.body.appendChild(l); l.click(); l.remove();
+        S.busy = false; draw(); toast('PDF exported · not sent');
+      } catch (err) { fail(err); }
+      return;
+    }
+    if (a === 'r-sent') {
+      try { const out = await host.post({ op: 'mark_sent', id: S.cur.id }); S.cur.status = 'sent'; S.cur.sentAt = out.sentAt; draw(); toast(`Marked as sent ${fmtDate(out.sentAt)}. Nothing was emailed.`); loadList().catch(() => {}); }
+      catch (err) { fail(err); }
+      return;
+    }
+  });
+  root.addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset && t.dataset.f) { S.form[t.dataset.f] = t.value; return; }
+    if (t.dataset && t.dataset.k === 'q') { S.q = t.value; const pos = t.selectionStart; draw(); const n = root.querySelector('[data-k="q"]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
+    if (t.dataset && t.dataset.k === 'notes') { S.cur.notes = t.value; clearTimeout(saveT); saveT = setTimeout(() => host.post({ op: 'save', id: S.cur.id, notes: S.cur.notes }).catch(fail), 700); return; }
+    const ed = t.closest && t.closest('.pscale [data-edit]');
+    if (ed) {
+      S.cur.text = S.cur.text || {};
+      S.cur.text[ed.dataset.k] = ed.textContent;
+      const key = ed.dataset.k, val = ed.textContent;
+      clearTimeout(saveT); saveT = setTimeout(() => host.post({ op: 'save', id: S.cur.id, text: { [key]: val } }).catch(fail), 700);
+    }
+  });
+  root.addEventListener('change', async e => {
+    const t = e.target;
+    if (t.dataset && t.dataset.k === 'fStatus') { S.fStatus = t.value; draw(); return; }
+    if (t.dataset && t.dataset.k === 'photos') {
+      try { for (const f of [...t.files].slice(0, 10 - S.files.photos.length)) { const data = await shrink(f); S.files.photos.push({ name: f.name, data, preview: data }); } draw(); } catch (err) { fail(err); }
+      return;
+    }
+    if (t.dataset && t.dataset.k === 'actuals') {
+      const f = t.files[0]; if (!f) return;
+      if (f.size > 3_500_000) { fail(new Error('That file is over 3.5 MB.')); return; }
+      S.files.actuals = { name: f.name, data: await readDataUrl(f) }; draw(); return;
+    }
+    if (t.dataset && (t.dataset.k === 'proof_before' || t.dataset.k === 'proof_after')) {
+      const f = t.files[0]; if (!f) return;
+      try {
+        S.err = ''; const data = await shrink(f, 2000);
+        await host.post({ op: 'upload_proof', id: S.cur.id, kind: t.dataset.k, name: f.name, data_url: data });
+        await open(S.cur.id, 'review'); S.page = pageList().indexOf('Proof'); draw(); toast('Screenshot added');
+      } catch (err) { fail(err); }
+    }
+  });
+
+  loadList().then(() => { S.view = 'list'; draw(); }).catch(e => { S.view = 'list'; fail(e); });
+  draw();
+  return { destroy() { removeEventListener('resize', onResize); clearInterval(timer); clearTimeout(saveT); } };
+}

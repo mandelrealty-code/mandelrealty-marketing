@@ -1,4 +1,4 @@
-export type AdminProductMode = "dashboard" | "crm" | "onboarding" | "ops" | "copilot";
+export type AdminProductMode = "dashboard" | "crm" | "onboarding" | "reports" | "ops" | "copilot";
 
 const MODE_KEY = "mrg_admin_mode";
 
@@ -11,6 +11,7 @@ export function readStoredAdminMode(): AdminProductMode {
     if (v === "ops" || v === "clients") return "ops";
     if (v === "copilot") return "copilot";
     if (v === "onboarding") return "onboarding";
+    if (v === "reports") return "reports";
   } catch {
     /* ignore */
   }

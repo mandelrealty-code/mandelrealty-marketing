@@ -17,6 +17,7 @@ export function hubActiveFromRoute(route: Pick<AdminRoute, "mode" | "opsTab">): 
   if (route.mode === "dashboard") return "dashboard";
   if (route.mode === "crm") return "crm";
   if (route.mode === "onboarding") return "onboarding";
+  if (route.mode === "reports") return "reports";
   if (route.mode === "copilot") return "copilot";
   return hubActiveFromOpsTab(route.opsTab);
 }
@@ -34,6 +35,7 @@ export function navigateHub(host: HubNavHost, id: string) {
   if (id === "crm") return onModeChange("crm");
   if (id === "copilot") return onModeChange("copilot");
   if (id === "onboarding") return onModeChange("onboarding");
+  if (id === "reports") return onModeChange("reports");
 
   const opsTab: AdminRoute["opsTab"] =
     id === "sops"

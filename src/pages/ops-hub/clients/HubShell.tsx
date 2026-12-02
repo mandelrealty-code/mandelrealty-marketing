@@ -22,6 +22,7 @@ const NAV: NavGroup[] = [
     items: [
       { id: "crm", icon: "users", label: "CRM" },
       { id: "clients", icon: "brief", label: "Clients" },
+      { id: "reports", icon: "rep", label: "Reports" },
       { id: "revenue", icon: "chart", label: "Revenue" },
     ],
   },
@@ -32,7 +33,7 @@ const MOBILE_NAV: NavItem[] = [
   { id: "dashboard", icon: "home", label: "Dashboard" },
   { id: "crm", icon: "users", label: "CRM" },
   { id: "onboarding", icon: "clip", label: "Onboarding" },
-  { id: "sops", icon: "book", label: "SOPs" },
+  { id: "reports", icon: "rep", label: "Reports" },
   { id: "settings", icon: "gear", label: "Settings" },
 ];
 

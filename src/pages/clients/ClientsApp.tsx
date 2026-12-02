@@ -12,6 +12,7 @@ import {
 import CrmApp, { type CrmLeadForClient } from "../crm-hub/CrmApp";
 import DashboardApp from "../dashboard/DashboardApp";
 import OnboardingApp from "../onboarding/OnboardingApp";
+import ReportsApp from "../reports/ReportsApp";
 import { PaneBoundary } from "../ops-hub/clients/PaneBoundary";
 
 const CopilotApp = lazy(() => import("../copilot/CopilotApp"));
@@ -92,7 +93,7 @@ function MovedToCopilot({ screen }: { screen: "tasks" | "reviews" }) {
 
 type Tab = "tasks" | "reviews" | "clients" | "properties" | "month" | "sops" | "employees" | "settings";
 
-type ShellModePane = "dashboard" | "crm" | "onboarding" | "copilot";
+type ShellModePane = "dashboard" | "crm" | "onboarding" | "reports" | "copilot";
 
 type Props = {
   onModeChange: (mode: AdminProductMode, patch?: Partial<AdminRoute>) => void;
@@ -276,6 +277,7 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
       route.mode === "dashboard" ||
         route.mode === "crm" ||
         route.mode === "onboarding" ||
+        route.mode === "reports" ||
         route.mode === "copilot"
         ? [route.mode]
         : ["dashboard"],
@@ -358,6 +360,7 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
     const names: Record<string, string> = {
       crm: "CRM inbox",
       onboarding: "Onboarding",
+      reports: "Reports",
       copilot: "Copilot",
       clients: "Clients",
       properties: "Properties",
@@ -2544,6 +2547,7 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
     route.mode === "dashboard" ||
     route.mode === "crm" ||
     route.mode === "onboarding" ||
+    route.mode === "reports" ||
     route.mode === "copilot"
   ) {
     visitedModes.current.add(route.mode);
@@ -2562,6 +2566,7 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
     route.mode === "dashboard" ||
     route.mode === "crm" ||
     route.mode === "onboarding" ||
+    route.mode === "reports" ||
     route.mode === "copilot" ||
     (route.mode === "ops" && opsHubTab);
 
@@ -2589,7 +2594,7 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
           <HubShell
             active={hubActiveFromRoute(route)}
             onNavigate={(id) => {
-              if (id === "dashboard" || id === "crm" || id === "onboarding" || id === "copilot") {
+              if (id === "dashboard" || id === "crm" || id === "onboarding" || id === "reports" || id === "copilot") {
                 navigateHub(hubHost, id);
                 return;
               }
@@ -2710,6 +2715,7 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
                   />,
                 )
               : null}
+            {modePane("reports", <ReportsApp />)}
             {modePane(
               "copilot",
               <Suspense
