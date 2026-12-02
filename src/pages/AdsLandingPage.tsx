@@ -250,7 +250,7 @@ export function AdsLandingPage() {
   const planAccent =
     BOOK_CALL_PLANS.find((p) => p.id === interestedPlan)?.accent || "#8a8a8a";
 
-  const mayAug = EARNINGS_SUMMARY.mayAug2026.toLocaleString();
+  const mayDec = EARNINGS_SUMMARY.mayDec2026.toLocaleString();
   const year2025 = EARNINGS_SUMMARY.year2025.toLocaleString();
 
   const bookSupport = [
@@ -283,8 +283,8 @@ export function AdsLandingPage() {
         </div>
       </div>
       <p className="text-sm font-medium leading-[1.55] text-[#5e5e5e]">
-        Just <strong className="text-[#222222]">4 months</strong> of 2026 ({`$${mayAug}`}) already
-        beat the host&apos;s <strong className="text-[#222222]">entire 2025</strong> ({`$${year2025}`}
+        <strong className="text-[#222222]">May to December 2026</strong> with MRG ({`$${mayDec}`})
+        more than doubled the host&apos;s <strong className="text-[#222222]">entire 2025</strong> ({`$${year2025}`}
         ). Same unit, same platform.
       </p>
       <p className="text-sm font-medium leading-[1.55] text-[#5e5e5e]">

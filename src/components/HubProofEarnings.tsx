@@ -23,7 +23,7 @@ export function HubProofEarnings({
 }: {
   accent?: "gold" | "blue" | "green" | "orange" | "yellow";
 }) {
-  const mayAug = EARNINGS_SUMMARY.mayAug2026.toLocaleString();
+  const mayDec = EARNINGS_SUMMARY.mayDec2026.toLocaleString();
   const year2025 = EARNINGS_SUMMARY.year2025.toLocaleString();
   const chartVariant =
     accent === "blue"
@@ -55,7 +55,7 @@ export function HubProofEarnings({
         </div>
       </div>
       <p className="mrg-hub-proof-callout">
-        Just <strong>4 months</strong> of 2026 ({`$${mayAug}`}) already beat the host&apos;s{" "}
+        <strong>May to December 2026</strong> with MRG ({`$${mayDec}`}) more than doubled the host&apos;s{" "}
         <strong>entire 2025</strong> ({`$${year2025}`}). Same unit, same platform.
       </p>
       <p className="mrg-hub-proof-note">

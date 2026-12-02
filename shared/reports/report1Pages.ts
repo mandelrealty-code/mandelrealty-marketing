@@ -148,9 +148,9 @@ export function pages(D: R1Data, T: R1Text): string[] {
   const bw = num(Q.afterAmount) ? Math.min(100, (num(Q.beforeAmount) / num(Q.afterAmount)) * 100) : 0;
   const shot = (url: string, label: string) =>
     url ? `<div class="rp-img" style="background:#fff url('${cssUrl(url)}') center/contain no-repeat;aspect-ratio:16/9"></div>` : `<div class="rp-shot">${esc(label)}</div>`;
-  P.push(`<section class="rp-page">${head("Proof", "p8.title", "Just 4 months with MRG beat the host’s entire 2025. Same unit, same platform.")}
+  P.push(`<section class="rp-page">${head("Proof", "p8.title", "8 months with MRG more than doubled the host’s entire 2025. Same unit, same platform.")}
   <div class="rp-proof"><div><span>${esc(Q.beforeLabel)}</span><b>${esc(Q.beforeAmount)}</b></div><div class="g"><span>${esc(Q.afterLabel)}</span><b>${esc(Q.afterAmount)}</b></div></div>
-  <div class="rp-pbar"><div><span>2025 · 12 months</span><i style="width:${bw}%"></i></div><div><span>2026 · 4 months</span><i class="g" style="width:100%"></i></div></div>
+  <div class="rp-pbar"><div><span>2025 · 12 months</span><i style="width:${bw}%"></i></div><div><span>2026 · 8 months</span><i class="g" style="width:100%"></i></div></div>
   <div class="rp-pair"><figure>${shot(Q.beforeImg, "Before: host dashboard")}</figure><figure>${shot(Q.afterImg, "After: host dashboard")}</figure></div>
   <p class="rp-cap">Real client result, pulled from their own Airbnb dashboard. Results vary by unit and market.</p>
   ${Q.listings.length ? `<h3 class="rp-h3">MRG listings that are Guest Favourites today</h3>

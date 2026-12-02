@@ -6,7 +6,7 @@ const H = 220;
 const PAD = { top: 16, right: 12, bottom: 36, left: 44 };
 const innerW = W - PAD.left - PAD.right;
 const innerH = H - PAD.top - PAD.bottom;
-const maxY = 12000;
+const maxY = 14000;
 
 const THEMES = {
   dark: {
@@ -157,7 +157,7 @@ export function EarningsComparisonChart({
           </linearGradient>
         </defs>
 
-        {[0, 3000, 6000, 9000, 12000].map((tick) => (
+        {[0, 3500, 7000, 10500, 14000].map((tick) => (
           <g key={tick}>
             <line
               x1={PAD.left}
@@ -228,9 +228,9 @@ export function EarningsComparisonChart({
           <strong className={t.strong}>${EARNINGS_SUMMARY.year2025.toLocaleString()}</strong>
         </span>
         <span>
-          May–Aug 2026:{" "}
+          May–Dec 2026:{" "}
           <strong className={t.goldText}>
-            ${EARNINGS_SUMMARY.mayAug2026.toLocaleString()}
+            ${EARNINGS_SUMMARY.mayDec2026.toLocaleString()}
           </strong>
         </span>
       </div>

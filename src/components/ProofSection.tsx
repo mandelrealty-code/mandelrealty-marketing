@@ -46,8 +46,8 @@ export function ProofSection() {
 
         <SectionReveal delay={0.1} className="mt-8">
           <p className="rounded-2xl bg-mrg-surface-elevated px-6 py-5 text-center text-base leading-relaxed text-mrg-text sm:text-lg">
-            Just <span className="font-semibold text-mrg-gold">4 months</span> of 2026 ($
-            {EARNINGS_SUMMARY.mayAug2026.toLocaleString()}) already beat the host&apos;s{" "}
+            <span className="font-semibold text-mrg-gold">May to December 2026</span> with MRG ($
+            {EARNINGS_SUMMARY.mayDec2026.toLocaleString()}) more than doubled the host&apos;s{" "}
             <span className="font-semibold text-mrg-gold">entire 2025</span> ($
             {EARNINGS_SUMMARY.year2025.toLocaleString()}) — same unit, same platform.
           </p>

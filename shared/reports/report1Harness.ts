@@ -68,7 +68,7 @@ if (parseOwnerActuals("hello\nworld")) fail("an unreadable file is refused");
 const data: R1Data = {
   ...D, owner: "[Owner name]", title: "Test House", address: "1 Example Street, Toronto", date: "December 2, 2026", coverPhoto: "",
   page6: { ...D.page6, rendering: "", todayPhoto: "" },
-  proof: { beforeLabel: "2025 total, before MRG", beforeAmount: "$26,995", afterLabel: "May to Aug 2026, with MRG", afterAmount: "$33,713", beforeImg: "", afterImg: "", listings: [] },
+  proof: { beforeLabel: "2025 total, before MRG", beforeAmount: "$26,995", afterLabel: "May to Dec 2026, with MRG", afterAmount: "$60,839", beforeImg: "", afterImg: "", listings: [] },
 };
 const P = pages(data, {});
 eq(P.length, 9, "9 pages with a twin");

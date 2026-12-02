@@ -426,8 +426,8 @@ Return {"byNumbers":"one sentence on where it ranks by revenue","rank":"one or t
 const PROOF_DEFAULT = {
   beforeLabel: "2025 total, before MRG",
   beforeAmount: "$26,995",
-  afterLabel: "May to Aug 2026, with MRG",
-  afterAmount: "$33,713",
+  afterLabel: "May to Dec 2026, with MRG",
+  afterAmount: "$60,839",
   listings: [] as [string, string, string, string][],
 };
 
