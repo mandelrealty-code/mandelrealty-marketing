@@ -1,0 +1,259 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Revenue Potential Report · Jordan Sample (example)</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>@page{size:letter;margin:0}html,body{margin:0;background:#e9e9e5;font-family:Inter,system-ui,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 20px;background:rgb(255 255 255 / .92);backdrop-filter:blur(10px);border-bottom:1px solid rgb(0 0 0 / .08);font-size:13px}
+.bar b{color:#1a1a1a}.bar span{color:#777}.bar button{margin-left:auto;height:36px;padding:0 14px;border:0;border-radius:9px;background:#18181b;color:#fff;font:600 13px Inter,sans-serif;cursor:pointer}
+.pages{display:flex;flex-direction:column;align-items:center;gap:24px;padding:24px 0 60px}.pages .rp-page{box-shadow:0 10px 40px rgb(0 0 0 / .15)}
+@media print{.bar{display:none}.pages{padding:0;gap:0;background:#fff}.pages .rp-page{box-shadow:none;break-after:page}html,body{background:#fff}}
+@media (max-width:860px){.pages{zoom:.45}}
+.rp-page{position:relative;width:8.5in;height:11in;box-sizing:border-box;padding:52px 56px 0;background:#fff;color:#1a1a1a;font-family:Inter,system-ui,sans-serif;overflow:hidden;font-size:12px;line-height:1.5}
+.rp-page *{box-sizing:border-box}
+.rp-page a{color:#1a1a1a;text-decoration:underline;text-decoration-color:#c4a35a;text-underline-offset:2px}
+.rp-top{display:flex;align-items:center;gap:10px;margin-bottom:22px}
+.rp-top img{width:26px;height:26px}
+.rp-top span{font-size:10px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#8a7440}
+.rp-top::after{content:"";flex:1;height:1px;background:#c4a35a;opacity:.6}
+.rp-h{margin:0 0 12px;font-size:26px;font-weight:700;letter-spacing:-.5px;line-height:1.2;max-width:640px}
+.rp-h3{margin:22px 0 10px;font-size:13px;font-weight:700;letter-spacing:.2px}
+.rp-note{margin:0 0 16px;color:#555;font-size:12px;max-width:620px}
+.rp-lead{margin:0 0 16px;font-size:14px;line-height:1.55;color:#1a1a1a;max-width:640px}
+.rp-disc{position:absolute;left:56px;right:56px;bottom:40px;margin:0;font-size:8px;line-height:1.45;color:#888}
+.rp-foot{position:absolute;left:56px;right:56px;bottom:18px;display:flex;justify-content:space-between;font-size:8.5px;color:#999;border-top:1px solid #eee;padding-top:6px}
+.rp-img{position:relative;border-radius:8px;width:100%;aspect-ratio:4/3;overflow:hidden}
+.rp-img.big{aspect-ratio:16/10}
+.rp-ph{position:absolute;left:10px;bottom:8px;font-size:9px;font-weight:600;color:rgb(0 0 0 / .55);background:rgb(255 255 255 / .7);padding:2px 7px;border-radius:99px}
+.rp-ph:empty{display:none}
+/* cover */
+.rp-cover{padding:0;background:#111}
+.rp-cover .rp-img.cov{position:absolute;inset:0;height:62%;aspect-ratio:auto;border-radius:0}
+.rp-cover .rp-img.cov::after{content:"Mock photo";position:absolute;right:16px;top:14px;font-size:9px;color:rgb(0 0 0 / .45)}
+.rp-cv{position:absolute;left:0;right:0;bottom:0;height:42%;background:#111;color:#fff;padding:40px 56px}
+.rp-logo{width:44px;height:44px;filter:invert(1);position:absolute;top:-22px;left:56px;border:2px solid #111;border-radius:2px;background:#fff;filter:none}
+.rp-kick{display:block;margin-top:24px;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#c4a35a}
+.rp-cv h1{margin:10px 0 4px;font-size:34px;font-weight:700;letter-spacing:-.8px;line-height:1.15}
+.rp-addr{margin:0;color:#bbb;font-size:13px}
+.rp-rule{width:56px;height:2px;background:#c4a35a;margin:22px 0 14px}
+.rp-for{margin:0;font-size:13px;color:#eee}.rp-date{margin:4px 0 0;font-size:12px;color:#999}
+/* stats */
+.rp-stats{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid #e6e6e6;border-radius:10px;margin:6px 0 10px}
+.rp-stats div{padding:14px 16px;border-left:1px solid #eee}.rp-stats div:first-child{border-left:0}
+.rp-stats span{display:block;font-size:10px;color:#777;font-weight:600}.rp-stats b{display:block;font-size:17px;margin-top:4px;letter-spacing:-.2px}
+.rp-ladder{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
+.rp-rung{display:grid;grid-template-columns:170px 1fr 220px;align-items:center;gap:12px;padding:12px 14px;border-radius:8px;background:#f5f5f3}
+.rp-rung.top{background:#111;color:#fff}.rp-rung.top .rp-tw{color:#c4a35a}
+.rp-tn{font-weight:700;font-size:12px}.rp-tw{font-size:11px;color:#777}
+.rp-mk{display:flex;gap:6px;justify-content:flex-end}.rp-mk i{font-style:normal;font-size:10px;font-weight:700;padding:3px 9px;border-radius:99px;background:#1a1a1a;color:#fff}.rp-mk i.l{background:#c4a35a;color:#1a1a1a}
+.rp-two{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:12px 0}
+.rp-two b{font-size:12px}.rp-two p{margin:4px 0 0;color:#444}.rp-two ul{margin:6px 0 0;padding-left:16px;color:#333}.rp-two li{margin:2px 0}
+/* table */
+.rp-tbl{width:100%;border-collapse:collapse;font-size:11px}
+.rp-tbl th{text-align:left;font-size:9.5px;font-weight:700;color:#777;text-transform:uppercase;letter-spacing:.5px;padding:8px 8px;border-bottom:1.5px solid #1a1a1a}
+.rp-tbl td{padding:8px;border-bottom:1px solid #eee;vertical-align:middle}
+.rp-tbl tr.you td{background:#faf6ea;font-weight:600}
+.rp-cm{display:flex;align-items:center;gap:8px}.rp-cm i{width:44px;height:30px;border-radius:4px;flex:none;display:block}.rp-cm b{display:block;font-size:11px}.rp-cm a,.rp-cm em{font-size:9.5px;color:#666;font-style:normal}
+.rp-tier{display:inline-block;font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:99px;background:#f1f1ef;white-space:nowrap}
+.rp-tier.t3{background:#111;color:#c4a35a}.rp-tier.t2{background:#ece6d6}
+.rp-rank{margin-top:14px;padding:12px 14px;border-radius:8px;background:#f5f5f3;font-size:12px}
+.rp-ph-note{margin:10px 0 0;font-size:9.5px;color:#a0732a;font-weight:600}
+.rp-tbl.tw td:first-child{color:#666;width:150px}
+/* scenarios */
+.rp-scen{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:6px 0 18px}
+.rp-sc{border:1px solid #e3e3e3;border-radius:10px;padding:16px}
+.rp-sc.lux{background:#111;color:#fff;border-color:#111}
+.rp-sk{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#8a7440}.rp-sc.lux .rp-sk{color:#c4a35a}
+.rp-sc b{display:block;font-size:19px;margin-top:8px;letter-spacing:-.3px}.rp-sc small{color:#888}
+.rp-sc p{margin:10px 0 8px;font-size:11px;color:#555}.rp-sc.lux p{color:#bbb}
+.rp-st{font-size:10px;font-weight:700}
+.rp-bars{display:flex;flex-direction:column;gap:8px;margin-bottom:22px}
+.rp-bar{display:grid;grid-template-columns:90px 1fr 110px;gap:12px;align-items:center;font-size:11px}
+.rp-tr{position:relative;height:12px;border-radius:99px;background:#f0f0ee}.rp-tr i{position:absolute;top:0;bottom:0;border-radius:99px;background:#1a1a1a}
+.rp-bar:last-child .rp-tr i{background:#c4a35a}
+.rp-gap{padding:20px 22px;border-radius:12px;background:#111;color:#fff}
+.rp-gap span{font-size:10px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#c4a35a}
+.rp-gap b{display:block;font-size:30px;letter-spacing:-.6px;margin:6px 0}.rp-gap p{margin:0;color:#bbb;font-size:12px}
+/* twin */
+.rp-dl{margin:10px 0;display:grid;grid-template-columns:1fr 1fr;gap:6px 20px}
+.rp-dl div{font-size:10.5px}.rp-dl dt{font-weight:700}.rp-dl dd{margin:1px 0 0;color:#555}
+.rp-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.rp-pair figure{margin:0}.rp-pair .rp-img{aspect-ratio:16/9}
+.rp-pair figcaption{font-size:9.5px;color:#666;margin-top:4px}
+.rp-cap{margin:8px 0 0;font-size:11px;color:#333;font-style:italic}
+/* rendering */
+.rp-rend{position:relative;margin-bottom:16px}
+.rp-lbl{position:absolute;left:12px;top:12px;font-size:11px;font-weight:700;background:#111;color:#fff;padding:5px 10px;border-radius:6px;border-left:0}
+.rp-phx{position:absolute;right:12px;bottom:10px;font-size:9px;color:rgb(0 0 0 / .5)}
+.rp-small{display:flex;align-items:center;gap:12px;margin-top:8px}.rp-small .rp-img{width:150px;aspect-ratio:4/3}.rp-small span{font-size:10.5px;color:#666}
+/* why */
+.rp-inv{padding:20px 22px;border-radius:12px;background:#111;color:#fff;margin-bottom:16px}
+.rp-inv b{display:block;font-size:20px;color:#c4a35a;letter-spacing:-.3px}.rp-inv p{margin:8px 0;font-size:12.5px;color:#eee}.rp-inv small{font-size:10.5px;color:#aaa}
+.rp-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.rp-grid div{padding:14px 16px;border:1px solid #e6e6e6;border-radius:10px}.rp-grid b{font-size:12.5px}.rp-grid p{margin:6px 0 0;color:#444}
+/* proof */
+.rp-proof{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 12px}
+.rp-proof div{padding:16px 18px;border-radius:10px;background:#f5f5f3}.rp-proof div.g{background:#111;color:#fff}
+.rp-proof span{display:block;font-size:10.5px;color:#777;font-weight:600}.rp-proof .g span{color:#c4a35a}
+.rp-proof b{display:block;font-size:30px;letter-spacing:-.7px;margin-top:4px}
+.rp-pbar{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.rp-pbar div{display:grid;grid-template-columns:110px 1fr;gap:10px;align-items:center;font-size:10.5px}
+.rp-pbar i{display:block;height:10px;border-radius:99px;background:#bbb}.rp-pbar i.g{background:#c4a35a}
+.rp-shot{aspect-ratio:16/9;border-radius:8px;border:1.5px dashed #ccc;display:grid;place-items:center;text-align:center;font-size:11px;font-weight:600;color:#666;padding:10px}
+.rp-shot small{font-weight:500;color:#a0732a}
+.rp-gf{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rp-gf a{display:block;padding:12px;border:1px solid #e6e6e6;border-radius:10px;text-decoration:none}
+.rp-gf b{display:block;font-size:11.5px}.rp-gf span{display:block;font-size:10px;color:#666;margin-top:3px}.rp-gf em{display:block;font-style:normal;font-size:10px;font-weight:700;color:#8a7440;margin-top:6px}
+/* next */
+.rp-steps{list-style:none;margin:6px 0 20px;padding:0;display:flex;flex-direction:column;gap:10px}
+.rp-steps li{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;border:1px solid #e6e6e6;border-radius:10px}
+.rp-steps li>span{width:28px;height:28px;border-radius:50%;background:#111;color:#c4a35a;display:grid;place-items:center;font-weight:700;flex:none}
+.rp-steps b{font-size:13px}.rp-steps p{margin:2px 0 0;color:#555}
+.rp-cta{padding:18px 20px;border-radius:12px;background:#111;color:#fff;margin-bottom:14px}.rp-cta b{font-size:16px;color:#c4a35a}.rp-cta p{margin:6px 0 0;color:#ccc}
+.rp-contact{display:grid;grid-template-columns:1fr 1fr;gap:12px}.rp-contact div{padding:14px 16px;border-radius:10px;background:#f5f5f3}
+.rp-contact span{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#8a7440}.rp-contact b{display:block;font-size:13px;margin-top:4px}.rp-contact p{margin:2px 0 0;font-size:10.5px;color:#777}
+
+.rp-pair .rp-img{aspect-ratio:2/1}
+.rp-dl{margin:8px 0}
+.rp-pair .rp-img{aspect-ratio:2.3/1}
+</style></head><body>
+<div class="bar"><b>Revenue Potential Report</b><span>Example: Jordan Sample · placeholder comps and figures · US Letter, 9 pages</span><button onclick="print()">Save as PDF</button></div>
+<div class="pages" id="pages"></div>
+<script>const LOGO='data:image/png;base64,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';
+/* Mock interior photos, drawn as SVG for design and sharing. Not real properties. */
+function mockPhoto(kind,style,seed){
+ seed=seed||1;let s=seed*9301+49297;const rnd=()=>{s=(s*9301+49297)%233280;return s/233280;};
+ const lux=style==='lux',weak=style==='weak';
+ const P=lux?{wall:'#e9e2d6',wall2:'#ddd3c3',floor:'#b89470',floor2:'#a7825e',sofa:'#3f4a3c',cush:'#d8c7a8',rug:'#efe7da',wood:'#6b4a2f',accent:'#c4a35a'}
+  :weak?{wall:'#d9d4c1',wall2:'#cfc9b4',floor:'#8a7a63',floor2:'#7d6e58',sofa:'#5a5f6b',cush:'#9a3f3f',rug:'#6c7a5a',wood:'#4a3a2a',accent:'#7a7a7a'}
+  :{wall:'#eeeae3',wall2:'#e2ddd3',floor:'#c9b08e',floor2:'#bba080',sofa:'#8d939c',cush:'#e8e2d6',rug:'#ddd6ca',wood:'#8a6a4a',accent:'#9aa6b2'};
+ const sky=weak?['#2a3550','#4a4f68']:['#bcd3e8','#eaf1f7'];
+ let b=[];const W=400,H=250;
+ b.push(`<defs><linearGradient id="sk${seed}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient>
+ <radialGradient id="gl${seed}" cx="0.5" cy="0.3" r="0.7"><stop offset="0" stop-color="#fff6e0" stop-opacity="${lux?0.55:weak?0:0.3}"/><stop offset="1" stop-color="#fff6e0" stop-opacity="0"/></radialGradient>
+ <linearGradient id="fl${seed}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.floor2}"/><stop offset="1" stop-color="${P.floor}"/></linearGradient></defs>`);
+ b.push(`<rect width="${W}" height="${H}" fill="${P.wall}"/><rect x="0" y="0" width="70" height="170" fill="${P.wall2}"/>`);
+ b.push(`<polygon points="0,170 400,170 400,250 0,250" fill="url(#fl${seed})"/>`);
+ for(let i=0;i<9;i++)b.push(`<line x1="${i*50-20}" y1="170" x2="${i*60-80}" y2="250" stroke="rgba(0,0,0,.06)"/>`);
+ b.push(`<rect x="0" y="166" width="${W}" height="5" fill="${lux?'#f4efe6':'#f1ede6'}"/>`);
+ if(lux)for(let x=230;x<400;x+=18)b.push(`<rect x="${x}" y="20" width="14" height="144" fill="none" stroke="rgba(120,100,70,.18)"/>`);
+ // window with skyline
+ const wx=kind==='kitchen'?250:80,ww=kind==='kitchen'?120:140;
+ b.push(`<rect x="${wx-6}" y="24" width="${ww+12}" height="112" fill="#f7f5f0"/><rect x="${wx}" y="30" width="${ww}" height="100" fill="url(#sk${seed})"/>`);
+ let x=wx;while(x<wx+ww){const bw=8+rnd()*16,bh=20+rnd()*55;b.push(`<rect x="${x}" y="${130-bh}" width="${bw}" height="${bh}" fill="${weak?'#1c2236':'#9fb1c4'}" opacity="${weak?1:.7}"/>`);if(weak)for(let k=0;k<3;k++)b.push(`<rect x="${x+2+rnd()*(bw-4)}" y="${130-bh+4+rnd()*(bh-8)}" width="2" height="2" fill="#f3d27a"/>`);x+=bw+1;}
+ b.push(`<line x1="${wx+ww/2}" y1="30" x2="${wx+ww/2}" y2="130" stroke="#f7f5f0" stroke-width="3"/>`);
+ if(lux||style==='mid')b.push(`<rect x="${wx-16}" y="18" width="12" height="150" fill="${lux?'#d8ccb6':'#e4ddd0'}" rx="3"/><rect x="${wx+ww+4}" y="18" width="12" height="150" fill="${lux?'#d8ccb6':'#e4ddd0'}" rx="3"/>`);
+ if(kind==='living'){
+  // art
+  if(lux)b.push(`<rect x="262" y="48" width="70" height="50" fill="#fbf8f2" stroke="${P.wood}" stroke-width="2"/><path d="M270 90 Q290 60 300 78 T326 70 L326 90Z" fill="${P.accent}" opacity=".7"/>`);
+  else if(weak)b.push(`<rect x="250" y="56" width="96" height="56" fill="#121212" rx="2"/><rect x="290" y="112" width="16" height="10" fill="#222"/>`);
+  else b.push(`<rect x="272" y="56" width="46" height="34" fill="#fbf8f2" stroke="#888" stroke-width="1.5"/>`);
+  b.push(`<ellipse cx="220" cy="214" rx="${lux?150:120}" ry="${lux?24:20}" fill="${P.rug}"/>`);
+  // sofa
+  b.push(`<rect x="160" y="140" width="180" height="46" rx="10" fill="${P.sofa}"/><rect x="150" y="150" width="200" height="40" rx="10" fill="${P.sofa}" opacity=".92"/><rect x="156" y="188" width="6" height="10" fill="${P.wood}"/><rect x="338" y="188" width="6" height="10" fill="${P.wood}"/>`);
+  b.push(`<rect x="172" y="138" width="38" height="24" rx="6" fill="${P.cush}"/><rect x="288" y="138" width="38" height="24" rx="6" fill="${weak?'#3f6f8f':P.cush}"/>${lux?`<rect x="228" y="140" width="40" height="22" rx="6" fill="${P.accent}" opacity=".85"/>`:''}`);
+  // coffee table
+  b.push(lux?`<ellipse cx="230" cy="214" rx="48" ry="10" fill="${P.wood}"/><rect x="226" y="214" width="8" height="14" fill="${P.wood}"/><rect x="212" y="200" width="14" height="10" fill="#f4efe6"/>`:`<rect x="190" y="205" width="80" height="8" fill="${weak?'#b5b0a5':P.wood}"/><rect x="194" y="213" width="4" height="14" fill="#777"/><rect x="262" y="213" width="4" height="14" fill="#777"/>`);
+  // lamp + plant
+  if(!weak)b.push(`<line x1="368" y1="196" x2="368" y2="96" stroke="#333" stroke-width="2"/><path d="M352 96 L384 96 L376 76 L360 76Z" fill="${lux?'#f2e6cc':'#f4f1ea'}"/><circle cx="368" cy="96" r="${lux?40:20}" fill="#fff2cc" opacity=".25"/>`);
+  else b.push(`<rect x="356" y="150" width="20" height="40" fill="#7a6a5a"/><rect x="40" y="186" width="30" height="20" fill="#9c8a74"/>`);
+  const plants=lux?[[110,178,1.2],[30,170,1]]:weak?[]:[[118,182,.9]];
+  plants.forEach(([px,py,sc])=>{b.push(`<rect x="${px-9*sc}" y="${py}" width="${18*sc}" height="${18*sc}" rx="3" fill="${lux?'#e9e1d2':'#cfc6b8'}"/>`);for(let k=0;k<9;k++)b.push(`<ellipse cx="${px+(rnd()-.5)*30*sc}" cy="${py-8-rnd()*40*sc}" rx="${5*sc}" ry="${12*sc}" fill="${['#4f6b45','#5f7d52','#3f5a38'][k%3]}" transform="rotate(${(rnd()-.5)*70} ${px} ${py})"/>`);});
+  if(lux)b.push(`<line x1="230" y1="0" x2="230" y2="36" stroke="#333"/><ellipse cx="230" cy="40" rx="22" ry="7" fill="${P.accent}"/><circle cx="230" cy="44" r="30" fill="#fff3cf" opacity=".25"/>`);
+ }
+ if(kind==='bedroom'){
+  b.push(`<rect x="150" y="${lux?70:96}" width="200" height="${lux?96:70}" rx="${lux?14:4}" fill="${lux?'#cfc2aa':weak?'#6a5a4a':'#d8d2c8'}"/>`);
+  b.push(`<rect x="138" y="150" width="224" height="50" rx="6" fill="${lux?'#fbfaf7':weak?'#c9b28f':'#f4f2ee'}"/><rect x="138" y="176" width="224" height="26" fill="${lux?'#5b6a55':weak?'#7a4a4a':'#a8b0b8'}"/>`);
+  [168,236].forEach(px=>b.push(`<rect x="${px}" y="132" width="${lux?60:50}" height="24" rx="8" fill="#fdfcf9" stroke="rgba(0,0,0,.08)"/>`));
+  if(lux)b.push(`<rect x="200" y="140" width="40" height="18" rx="6" fill="${P.accent}" opacity=".8"/>`);
+  [[96,156],[364,156]].forEach(([nx,ny])=>{b.push(`<rect x="${nx}" y="${ny}" width="36" height="30" fill="${P.wood}"/>`);if(!weak)b.push(`<rect x="${nx+12}" y="${ny-20}" width="12" height="20" fill="#f3ead6"/><circle cx="${nx+18}" cy="${ny-14}" r="${lux?22:12}" fill="#fff3cf" opacity=".3"/>`);});
+  if(lux)b.push(`<rect x="200" y="30" width="100" height="30" fill="#fbf8f2" stroke="${P.wood}"/><path d="M206 56 Q230 36 250 48 T294 40 L294 56Z" fill="${P.accent}" opacity=".5"/>`);
+ }
+ if(kind==='kitchen'){
+  b.push(`<rect x="0" y="60" width="230" height="44" fill="${lux?'#2f3a33':weak?'#b6a284':'#f4f1ea'}"/><rect x="0" y="118" width="240" height="52" fill="${lux?'#2f3a33':weak?'#a48f6f':'#e9e4da'}"/><rect x="0" y="112" width="244" height="8" fill="${lux?'#efeae0':'#d6d0c4'}"/>`);
+  for(let cx=10;cx<230;cx+=44)b.push(`<line x1="${cx+40}" y1="60" x2="${cx+40}" y2="104" stroke="rgba(0,0,0,.12)"/><line x1="${cx+40}" y1="120" x2="${cx+40}" y2="170" stroke="rgba(0,0,0,.12)"/>`);
+  b.push(`<rect x="60" y="150" width="200" height="40" fill="${lux?'#efeae0':'#ddd6c8'}"/><rect x="60" y="146" width="204" height="8" fill="${lux?'#f8f5ee':'#cfc8ba'}"/>`);
+  [90,150,210].forEach(sx=>b.push(`<rect x="${sx}" y="196" width="22" height="6" rx="3" fill="${lux?P.accent:'#555'}"/><line x1="${sx+4}" y1="202" x2="${sx+2}" y2="236" stroke="#444" stroke-width="2"/><line x1="${sx+18}" y1="202" x2="${sx+20}" y2="236" stroke="#444" stroke-width="2"/>`));
+  if(lux)[100,160,220].forEach(px=>b.push(`<line x1="${px}" y1="0" x2="${px}" y2="40" stroke="#333"/><circle cx="${px}" cy="44" r="7" fill="${P.accent}"/><circle cx="${px}" cy="48" r="18" fill="#fff3cf" opacity=".25"/>`));
+ }
+ b.push(`<rect width="${W}" height="${H}" fill="url(#gl${seed})"/>`);
+ if(weak)b.push(`<rect width="${W}" height="${H}" fill="#3a2a10" opacity=".22"/>`);
+ const tilt=weak?'transform="translate(200 125) rotate(-2) scale(1.06) translate(-200 -125)"':'';
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 250" preserveAspectRatio="xMidYMid slice"><g ${tilt}>${b.join('')}</g></svg>`;
+ return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);}
+
+/* Report 1 template. All property, comp and figure data are placeholders. */
+const RD={
+ owner:'Jordan Sample',title:'Bright 2BR Condo near King West',addr:'1 Example Street, Unit 1204, Toronto',date:'December 1, 2026',
+ beds:2,baths:2,guests:6,hasListing:true,
+ today:{rev:'$38,000 to $44,000',adr:'$165 to $185',occ:'62% to 68%',label:'Estimated 12-month revenue'},
+ tierNum:1,tierLook:1,pct:'Ranks 4th of 7 comparables (about the 52nd percentile)',
+ comps:[
+  ['Comp A · Skyline 2BR','airbnb.ca/rooms/1000001',2,'≈ $76k','$268','78%','4.97','Luxury',30],
+  ['Comp B · King West 2BR + Den','airbnb.ca/rooms/1000002',2,'≈ $71k','$251','77%','4.95','Luxury',200],
+  ['Comp C · Liberty Loft 2BR','airbnb.ca/rooms/1000003',2,'≈ $57k','$212','74%','4.90','Mid to upper',90],
+  ['Comp D · Waterfront 2BR','airbnb.ca/rooms/1000004',2,'≈ $52k','$199','72%','4.86','Mid to upper',150],
+  ['Your property','',2,'≈ $41k','$175','65%','4.71','Average',60,1],
+  ['Comp E · City View 2BR','airbnb.ca/rooms/1000005',2,'≈ $39k','$168','64%','4.68','Average',250],
+  ['Comp F · Fort York 2BR','airbnb.ca/rooms/1000006',2,'≈ $31k','$150','57%','4.52','Below average',120]],
+ scen:[['Today','$38,000 to $44,000','Where your listing sits now','Average tier'],['Upper tier','$52,000 to $58,000','Cohesive design, pro photos, strong reviews','Mid to upper tier'],['Luxury tier','$68,000 to $76,000','Based on the top 2 comparables','Top 5 to 10%']],
+ gap:'$24,000 to $38,000',
+ twin:{name:'Comp A · Skyline 2BR',more:'about $32,000 to $38,000',
+  rows:[['12-month revenue','≈ $41k','≈ $76k'],['Average nightly rate','$175','$268'],['Occupancy','65%','78%'],['Rating','4.71','4.97'],['Reviews','48','212'],['Guest Favourite','No','Yes'],['Title','2BR Condo Downtown Toronto','Skyline Suite · 2BR · King Beds · Free Parking'],['Photos','14 (phone)','38 (professional)']],
+  theirs:['Free parking spot','Dedicated workspace with monitor','Coffee bar with espresso machine','Blackout blinds in both bedrooms','Self check-in with smart lock','Board games and a welcome guide'],
+  yours:['Balcony with seating','In-suite laundry'],
+  other:[['Design','Warm modern palette carried through every room; yours mixes styles room to room.'],['Furniture and decor','Upholstered bed frames, statement lighting, art sized to the walls.'],['Photos','Shot in daylight from corners at eye level; cover photo is the skyline view.'],['Title and description','Leads with the view, beds and parking; yours leads with the address.']]},
+ proofListings:[['Chic & Spacious 2BR','5.0','34'],['Spacious 3BR Family Retreat','5.0','13'],['King St W Condo','4.93','29']]};
+const TIERS=['Below average','Average','Mid to upper','Upper scale / Luxury'];
+const DISC='Estimates are based on third-party market data and MRG’s analysis and may differ from actual results. Share your last 12 months of booking data and we’ll build a more accurate picture.';
+const room=(h,lab,big,kind='living',style='mid')=>`<div class="rp-img ${big?'big':''}" style="background:#ddd url('${mockPhoto(kind,style,h)}') center/cover no-repeat"><span class="rp-ph">${lab}</span></div>`;
+function foot(n,disc){return `${disc?`<p class="rp-disc">${DISC}</p>`:''}<div class="rp-foot"><span>Mandel Realty Group · Revenue Potential Report</span><span>${n} / 9</span></div>`;}
+function head(n,kicker,title){return `<div class="rp-top"><img src="${LOGO}" alt="MRG"><span>${kicker}</span></div><h2 class="rp-h" data-edit>${title}</h2>`;}
+function pages(o={}){const D=RD,nl=o.noListing;const P=[];
+ P.push(`<section class="rp-page rp-cover">${room(40,'',true,'living','mid').replace('rp-img big','rp-img cov')}<div class="rp-cv"><img class="rp-logo" src="${LOGO}" alt="Mandel Realty Group"><span class="rp-kick">Revenue Potential Report</span><h1 data-edit>${nl?D.addr:D.title}</h1>${nl?'':`<p class="rp-addr">${D.addr}</p>`}<div class="rp-rule"></div><p class="rp-for">Prepared for ${D.owner} by Mandel Realty Group</p><p class="rp-date">${D.date}</p></div></section>`);
+ P.push(`<section class="rp-page">${head(2,'Your property today','Where your place stands today')}
+  <div class="rp-stats">${[[o.actuals?'Your last 12 months (your actuals)':nl?'Comparable estimate, 12 months':D.today.label,o.actuals?'$41,260':D.today.rev],['Average nightly rate',D.today.adr],['Occupancy',D.today.occ]].map(([l,v])=>`<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>
+  <p class="rp-note" data-edit>${o.actuals?'These are your real numbers, from the 12 months of booking data you shared.':nl?'There is no live listing yet, so these are estimates from similar 2-bed, 2-bath units nearby.':'Estimated from AirROI data for your listing. Send your last 12 months and we’ll use your real numbers.'}</p>
+  <h3 class="rp-h3">Your tier among nearby comparables</h3>
+  <div class="rp-ladder">${TIERS.slice().reverse().map((t,ri)=>{const i=3-ri;return `<div class="rp-rung ${i===3?'top':''}"><span class="rp-tn">${t}</span><span class="rp-tw">${['Bottom 40% by revenue','40 to 70%','70 to 90%','Top 5 to 10%'][i]}</span><span class="rp-mk">${D.tierNum===i?'<i class="n">By numbers</i>':''}${D.tierLook===i?'<i class="l">By look</i>':''}</span></div>`;}).join('')}</div>
+  <div class="rp-two"><div><b>By numbers</b><p data-edit>${D.pct}.</p></div><div><b>By look</b><p data-edit>Clean and functional, but generic. Phone photos, mixed furniture styles and no stand-out feature for a guest to pick it.</p></div></div>
+  ${foot(2,1)}</section>`);
+ P.push(`<section class="rp-page">${head(3,'Your market and comparables','Seven 2-bed listings within 1 km')}
+  <p class="rp-note" data-edit>Active in the last 12 months, 10+ reviews, same bedroom count, similar guests and bathrooms. Ranked by 12-month revenue.</p>
+  <table class="rp-tbl"><thead><tr><th>Listing</th><th>Beds</th><th>Revenue</th><th>ADR</th><th>Occ.</th><th>Rating</th><th>Tier</th></tr></thead><tbody>
+  ${D.comps.map(c=>`<tr class="${c[9]?'you':''}"><td><span class="rp-cm"><i style="background:#ddd url('${mockPhoto(['living','bedroom','kitchen'][c[8]%3],c[7]==='Luxury'?'lux':c[7]==='Below average'||c[9]?'weak':'mid',c[8])}') center/cover"></i><span><b>${c[0]}</b>${c[1]?`<a href="https://${c[1]}" target="_blank" rel="noopener">${c[1]}</a>`:'<em>This report</em>'}</span></span></td><td>${c[2]}</td><td>${c[3]}</td><td>${c[4]}</td><td>${c[5]}</td><td>${c[6]}</td><td><span class="rp-tier t${TIERS.findIndex(t=>t.startsWith(c[7]))}">${c[7]}</span></td></tr>`).join('')}</tbody></table>
+  <div class="rp-rank"><b>Where you rank:</b> <span data-edit>4th of 7. The two listings above Comp C earn about 75% more than you with the same bedrooms.</span></div>
+  <p class="rp-ph-note">Placeholder comps: names, links and figures are examples only.</p>${foot(3,1)}</section>`);
+ P.push(`<section class="rp-page">${head(4,'Your revenue potential','You’re leaving about '+D.gap+' per year on the table')}
+  <p class="rp-note" data-edit>Three scenarios for the next 12 months. The luxury scenario uses what the top comparables earn today.</p>
+  <div class="rp-scen">${D.scen.map((s,i)=>`<div class="rp-sc ${i===2?'lux':''}"><span class="rp-sk">${s[0]}</span><b>${s[1]}</b><small>per year</small><p>${s[2]}</p><span class="rp-st">${s[3]}</span></div>`).join('')}</div>
+  <div class="rp-bars">${[['Today',38,44],['Upper tier',52,58],['Luxury tier',68,76]].map(([l,a,b])=>`<div class="rp-bar"><span>${l}</span><span class="rp-tr"><i style="left:${a/80*100}%;width:${(b-a)/80*100}%"></i></span><span>$${a}k to $${b}k</span></div>`).join('')}</div>
+  <div class="rp-gap"><span>The yearly gap</span><b>${D.gap}</b><p data-edit>That’s the difference between where your place earns today and what the top listings next to you earn, a range and not a promise.</p></div>${foot(4,1)}</section>`);
+ const T=D.twin;
+ P.push(`<section class="rp-page">${head(5,'Same unit, different results','Why '+T.name.split(' · ')[0]+' earns more')}
+  <p class="rp-lead" data-edit>This listing is a 2-bed, 2-bath in your building, with the same guest count. On paper it’s the same unit, yet it earns ${T.more} more per year. Here’s why.</p>
+  <table class="rp-tbl tw"><thead><tr><th></th><th>Your place</th><th>${T.name}</th></tr></thead><tbody>${T.rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td><b>${r[2]}</b></td></tr>`).join('')}</tbody></table>
+  <div class="rp-two"><div><b>They have, you don’t</b><ul>${T.theirs.map(x=>`<li>${x}</li>`).join('')}</ul></div><div><b>You have, they don’t</b><ul>${T.yours.map(x=>`<li>${x}</li>`).join('')}</ul></div></div>
+  <dl class="rp-dl">${T.other.map(([k,v])=>`<div><dt>${k}</dt><dd data-edit>${v}</dd></div>`).join('')}</dl>
+  <div class="rp-pair"><figure>${room(61,'Your living room','',  'living','weak')}<figcaption>Your weakest photo</figcaption></figure><figure>${room(31,'Comp A living room','','living','lux')}<figcaption>Top listing, same room · <a href="https://airbnb.ca/rooms/1000001">airbnb.ca/rooms/1000001</a></figcaption></figure></div>
+  <p class="rp-cap" data-edit>Theirs wins on daylight, a corner angle and one warm colour story; yours is shot at night with the TV as the focal point.</p>${foot(5,1)}</section>`);
+ P.push(`<section class="rp-page">${head(6,'Your unit, the MRG version','Your living room, redesigned')}
+  <div class="rp-rend">${room(45,'',true,'living','lux')}<span class="rp-lbl">Concept rendering – for illustration</span><span class="rp-phx">Placeholder image</span></div>
+  <p class="rp-lead" data-edit>This is what we can create from your unit, built to compete with or outperform the top listing above.</p>
+  <div class="rp-two"><div><b>Same as today</b><p>Walls, windows and layout stay exactly as they are. No construction.</p></div><div><b>What changes</b><p data-edit>Upgraded sofa and bed frames, wall panelling behind the TV, layered lighting, plants, art and hotel styling.</p></div></div>
+  <div class="rp-small">${room(61,'Today','','living','weak')}<span>Today, from your photos</span></div>${foot(6,0)}</section>`);
+ P.push(`<section class="rp-page">${head(7,'Why MRG','The only manager that invests in your property')}
+  <div class="rp-inv"><b>Up to $5,000 invested in your property</b><p>When you sign a 24-month management agreement (eligible properties), MRG invests up to $5,000 in furniture, decor and amenities. Complete the 24 months and the furniture transfers to you free. Certain exceptions may apply.</p><small>If your property doesn’t qualify, MRG may offer a smaller amount or adjusted terms at its discretion. We’ll always try to make something work.</small></div>
+  <div class="rp-grid">${[['Renovation and financing','Contractors and experience for bigger upgrades. Financing through MRG and/or its partners for owners who qualify.'],['Upgrade in stages, or all at once','See results from the first stage before you spend more, or do everything in one go.'],['Professional management','10+ years of experience, professional photography, a digital guidebook, cleaning standards, dynamic pricing, and constant data tracking and testing.'],['A partnership, not a service','We’re selective and only take properties we can grow. No other management company invests in your property like this.']].map(([h,p])=>`<div><b>${h}</b><p data-edit>${p}</p></div>`).join('')}</div>${foot(7,1)}</section>`);
+ P.push(`<section class="rp-page">${head(8,'Proof','Just 4 months with MRG beat the host’s entire 2025. Same unit, same platform.')}
+  <div class="rp-proof"><div><span>2025 total, before MRG</span><b>$26,995</b></div><div class="g"><span>May to Aug 2026, with MRG</span><b>$33,713</b></div></div>
+  <div class="rp-pbar"><div><span>2025 · 12 months</span><i style="width:${26995/33713*100}%"></i></div><div><span>2026 · 4 months</span><i class="g" style="width:100%"></i></div></div>
+  <div class="rp-pair"><figure><div class="rp-shot">Before: 2025 host dashboard<br><small>Screenshot from mandelrealtygroup.com goes here</small></div></figure><figure><div class="rp-shot">After: May to Aug 2026 host dashboard<br><small>Screenshot from mandelrealtygroup.com goes here</small></div></figure></div>
+  <p class="rp-cap">Real client result, pulled from their own Airbnb dashboard. Results vary by unit and market.</p>
+  <h3 class="rp-h3">MRG listings that are Guest Favourites today</h3>
+  <div class="rp-gf">${D.proofListings.map(([n,r,c])=>`<a href="https://mandelrealtygroup.com" target="_blank" rel="noopener"><b>${n}</b><span>★ ${r} · ${c} reviews · Guest Favourite</span><em>View listing →</em></a>`).join('')}</div>
+  ${foot(8,1)}</section>`);
+ P.push(`<section class="rp-page">${head(9,'Next steps','From here to relaunch')}
+  <ol class="rp-steps">${[['Sign','Choose your plan and sign your management agreement.'],['On-site assessment','We visit, check every room and draw your floor plan.'],['Your custom upgrade plan','MRG builds the plan room by room, with your budget in mind.'],['Relaunch','New design, new photos, new listing, and pricing that keeps learning.']].map(([h,p],i)=>`<li><span>${i+1}</span><div><b>${h}</b><p>${p}</p></div></li>`).join('')}</ol>
+  <div class="rp-cta"><b data-edit>Send us your last 12 months of data for an exact picture.</b><p>Export your earnings from Airbnb, VRBO or Booking.com and reply with the file.</p></div>
+  <div class="rp-contact"><div><span>Your contact</span><b>Ryan · Mandel Realty Group</b><p>[Phone] · [Email]</p></div><div><span>Book a call</span><b><a href="https://mandelrealtygroup.com">mandelrealtygroup.com/book</a></b><p>Placeholder booking link</p></div></div>${foot(9,0)}</section>`);
+ return P;}
+
+document.getElementById('pages').innerHTML=pages().join('');</script></body></html>
