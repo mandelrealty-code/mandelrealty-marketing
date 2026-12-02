@@ -431,18 +431,89 @@ const PROOF_DEFAULT = {
   listings: [] as [string, string, string, string][],
 };
 
+/**
+ * Street View for the cover, when there's no uploaded photo and no AirROI cover photo. The metadata endpoint is checked
+ * first (free, no image charge) so we only fetch a picture that exists. The image is fetched once on the server and kept
+ * in the private bucket, so the Google key never appears in the page or the PDF. The result is remembered on the report.
+ */
+type StreetView = { status: string; path?: string; date?: string; checkedAt: string };
+async function streetViewCover(r: Row): Promise<StreetView> {
+  const known = r.tiers?.streetview as StreetView | undefined;
+  /* Remember a found image or a definite "no imagery here"; retry anything else (a refused key, a timeout). */
+  if (known && ((known.status === "OK" && known.path) || known.status === "ZERO_RESULTS" || known.status === "NOT_FOUND")) return known;
+  const key = String(process.env.GOOGLE_MAPS_API_KEY || "").trim();
+  const now = new Date().toISOString();
+  let out: StreetView;
+  if (!key) out = { status: "NO_KEY", checkedAt: now };
+  else {
+    const lat = Number(r.airroi_results?.lat), lng = Number(r.airroi_results?.lng);
+    const location = Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng) ? `${lat},${lng}` : String(r.inputs.address || "");
+    if (!location) out = { status: "NO_LOCATION", checkedAt: now };
+    else {
+      try {
+        const meta = new URL("https://maps.googleapis.com/maps/api/streetview/metadata");
+        meta.searchParams.set("location", location);
+        meta.searchParams.set("source", "outdoor");
+        meta.searchParams.set("key", key);
+        const m = (await (await fetch(meta.toString(), { signal: AbortSignal.timeout(15_000) })).json().catch(() => ({}))) as { status?: string; date?: string };
+        const status = String(m.status || "ERROR");
+        if (status !== "OK") out = { status, checkedAt: now };
+        else {
+          const img = new URL("https://maps.googleapis.com/maps/api/streetview");
+          img.searchParams.set("size", "640x640");
+          img.searchParams.set("scale", "2");
+          img.searchParams.set("location", location);
+          img.searchParams.set("source", "outdoor");
+          img.searchParams.set("fov", "80");
+          img.searchParams.set("key", key);
+          const res = await fetch(img.toString(), { signal: AbortSignal.timeout(20_000) });
+          const type = res.headers.get("content-type") || "";
+          if (!res.ok || !type.startsWith("image/")) out = { status: `IMAGE_${res.status}`, checkedAt: now };
+          else {
+            const path = `${r.id}/cover-streetview.jpg`;
+            await put(path, new Uint8Array(await res.arrayBuffer()), type);
+            out = { status: "OK", path, date: m.date || "", checkedAt: now };
+          }
+        }
+      } catch {
+        out = { status: "ERROR", checkedAt: now };
+      }
+    }
+  }
+  r.tiers = { ...(r.tiers || {}), streetview: out };
+  await patch(r.id, { tiers: r.tiers });
+  return out;
+}
+
+/** Cover order: first uploaded photo, the listing's AirROI cover photo, Street View of the address, then plain dark.
+ * "none" (set on the review screen) forces the plain dark cover. */
+async function chooseCover(r: Row, own: string[], subject: Listing | null): Promise<{ url: string; source: "uploaded" | "listing" | "streetview" | "none"; credit: string; streetview?: StreetView }> {
+  if (r.tiers?.cover === "none") return { url: "", source: "none", credit: "" };
+  if (own[0]) return { url: own[0], source: "uploaded", credit: "" };
+  if (subject?.photos?.[0]) return { url: subject.photos[0], source: "listing", credit: "" };
+  const sv = await streetViewCover(r);
+  if (sv.status === "OK" && sv.path) return { url: await signed(sv.path), source: "streetview", credit: "© Google", streetview: sv };
+  return { url: "", source: "none", credit: "", streetview: sv };
+}
+
+export async function setReportCover(id: string, choice: "none" | "auto") {
+  const r = await row(id);
+  await patch(id, { tiers: { ...(r.tiers || {}), cover: choice === "none" ? "none" : "auto" } });
+}
+
 async function resolve(url: string): Promise<string> {
   return url.startsWith("file:") ? signed(url.slice(5)) : url;
 }
 
-export async function reportDocument(r: Row): Promise<{ data: R1Data | null; text: R1Text; proofMissing: string[] }> {
+export async function reportDocument(r: Row): Promise<{ data: R1Data | null; text: R1Text; proofMissing: string[]; cover?: Awaited<ReturnType<typeof chooseCover>> }> {
   const doc = (r.tiers?.doc || null) as R1Data | null;
   const [beforeOk, afterOk] = await Promise.all([exists(PROOF_BEFORE), exists(PROOF_AFTER)]);
   const proofMissing = [!beforeOk ? "Before dashboard screenshot" : "", !afterOk ? "After dashboard screenshot" : ""].filter(Boolean);
   if (!doc) return { data: null, text: r.page_text || {}, proofMissing };
   const own = await Promise.all((r.files?.photos || []).map((p) => signed(p)));
   const subject = (r.airroi_results?.subject || null) as Listing | null;
-  const cover = own[0] || subject?.photos?.[0] || "";
+  const coverPick = await chooseCover(r, own, subject);
+  const cover = coverPick.url;
   const data: R1Data = {
     ...doc,
     owner: r.inputs.owner || "the owner",
@@ -450,16 +521,19 @@ export async function reportDocument(r: Row): Promise<{ data: R1Data | null; tex
     address: r.inputs.address || String(r.inputs.subjectTitle || ""),
     date: new Date(r.created_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Toronto" }),
     coverPhoto: cover,
+    coverCredit: coverPick.credit,
     page6: { ...doc.page6, rendering: "", todayPhoto: own[0] || subject?.photos?.[0] || "" },
     proof: { ...PROOF_DEFAULT, beforeImg: beforeOk ? await signed(PROOF_BEFORE) : "", afterImg: afterOk ? await signed(PROOF_AFTER) : "" },
   };
-  if (data.twin) data.twin = { ...data.twin, yourPhoto: await resolve(data.twin.yourPhoto || cover), theirPhoto: data.twin.theirPhoto };
-  return { data, text: r.page_text || {}, proofMissing };
+  /* The twin page compares the owner's own photos only; a Street View shot isn't one of them. */
+  const ownPhoto = own[0] || subject?.photos?.[0] || "";
+  if (data.twin) data.twin = { ...data.twin, yourPhoto: await resolve(data.twin.yourPhoto || ownPhoto), theirPhoto: data.twin.theirPhoto };
+  return { data, text: r.page_text || {}, proofMissing, cover: coverPick };
 }
 
 export async function getReport(id: string) {
   const r = await row(id);
-  const { data, text, proofMissing } = await reportDocument(r);
+  const { data, text, proofMissing, cover } = await reportDocument(r);
   const photos = await Promise.all((r.files?.photos || []).map((p) => signed(p)));
   return {
     id: r.id,
@@ -482,6 +556,7 @@ export async function getReport(id: string) {
     text,
     proofMissing,
     pdfAt: r.pdf_generated_at,
+    cover: cover ? { source: cover.source, choice: r.tiers?.cover === "none" ? "none" : "auto", streetview: cover.streetview?.status || (r.tiers?.streetview as StreetView | undefined)?.status || "" } : null,
     logo: R1_LOGO,
   };
 }

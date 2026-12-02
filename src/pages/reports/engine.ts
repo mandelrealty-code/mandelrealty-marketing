@@ -90,7 +90,15 @@ export function mountReports(root, host) {
     const acts = `<button class="btn ${S.edit ? 'on' : ''}" data-a="r-editmode">${ic('pen', 'sm')}${S.edit ? 'Done editing' : 'Edit text'}</button><button class="btn" data-a="r-export" ${canExport && !S.busy ? '' : 'disabled'}>${S.busy === 'export' ? '<i class="spin"></i>' : ic('dl', 'sm')}Export PDF</button>${r.status === 'sent' ? `<span class="tagr g">${ic('check', 'xs')}Sent ${esc(fmtDate(r.sentAt))}</span>` : `<button class="btn primary" data-a="r-sent" ${r.status === 'ready' && proofOk ? '' : 'disabled'}>Mark as sent</button>`}`;
     const pagesNav = `<nav class="pnav" aria-label="Pages">${names.map((n, i) => `<button class="${S.page === i ? 'on' : ''}" data-a="r-page" data-v="${i}"><span class="pn">${i + 1}</span><span class="pt">${n}</span>${n === 'Proof' ? (proofOk ? `<span class="pst g">${ic('check', 'xs')}</span>` : '<span class="pst a">Missing</span>') : ''}</button>`).join('')}</nav>`;
     const name = names[S.page];
-    const extraBox = name === 'Your unit, the MRG version'
+    const cv = r.cover || {};
+    const SRC = { uploaded: 'First uploaded photo', listing: 'The listing’s Airbnb cover photo (from AirROI)', streetview: 'Google Street View of the address', none: 'No photo: plain dark cover' };
+    const svNote = cv.streetview === 'REQUEST_DENIED' ? 'Street View isn’t enabled on the Google key, so it was skipped.' : cv.streetview === 'ZERO_RESULTS' || cv.streetview === 'NOT_FOUND' ? 'Google has no Street View image at this address.' : cv.streetview === 'NO_KEY' ? 'GOOGLE_MAPS_API_KEY isn’t set, so Street View was skipped.' : '';
+    const coverBox = name === 'Cover'
+      ? `<div class="rbox"><div class="rbh"><b>Cover photo</b><span class="tagr n">${esc(SRC[cv.source] || SRC.none)}</span></div>
+         <p class="mut sm" style="margin:6px 0 8px">Order: first uploaded photo, the listing’s cover photo, Street View of the address, then a plain dark cover.${svNote ? ' ' + svNote : ''}</p>
+         <div class="rba" style="justify-content:flex-start">${cv.choice === 'none' ? `<button class="btn" data-a="r-cover" data-v="auto">Use the photo again</button>` : cv.source !== 'none' ? `<button class="btn" data-a="r-cover" data-v="none">Use no photo</button>` : ''}</div></div>`
+      : '';
+    const extraBox = coverBox ? coverBox : name === 'Your unit, the MRG version'
       ? `<div class="rbox"><div class="rbh"><b>Rendering</b><span class="tagr n">Rendering not set up yet</span></div><p class="mut sm" style="margin:6px 0 0">Until a rendering tool is chosen, this page shows the top comparable’s photo and the gap list. Nothing to approve.</p></div>`
       : name === 'Proof'
         ? `<div class="rbox ${proofOk ? 'ok' : ''}"><div class="rbh"><b>Proof screenshots</b>${proofOk ? `<span class="tagr g">${ic('check', 'xs')}Added</span>` : '<span class="tagr a">Missing</span>'}</div>
@@ -108,7 +116,7 @@ export function mountReports(root, host) {
       [proofOk, proofOk ? 'Proof screenshots added' : 'Proof screenshots missing'],
     ];
     const notes = `<aside class="notes"><div class="nh"><b>Internal notes</b><span class="tagr n">${ic('lock2', 'xs')}MRG only</span></div>
-  <h4>AirROI coverage</h4><dl class="kv2"><div><dt>Listings found</dt><dd>${pick.found ?? 0} ${esc(pick.radiusLabel || '')}</dd></div><div><dt>Comps used</dt><dd>${pick.kept ?? 0} (${esc(r.beds || '')}-bed)</dd></div><div><dt>Excluded</dt><dd>${ex.reduce((a, [, n]) => a + n, 0)}${ex.length ? ': ' + ex.map(([k, n]) => `${esc(k)} (${n})`).join(', ') : ''}</dd></div><div><dt>Revenue basis</dt><dd>${esc(subjBasis)}</dd></div><div><dt>Twin match</dt><dd>${D.twin ? esc(D.twin.name) : 'None: no listing with the same bedrooms and bathrooms nearby earns more, so that page is skipped'}</dd></div><div><dt>Tier</dt><dd>By numbers: ${TIERS[D.tierNum]} · By look: ${D.tierLook >= 0 ? TIERS[D.tierLook] : 'no photos to score'}</dd></div><div><dt>AirROI calls</dt><dd>${r.airroiCalls}</dd></div></dl>
+  <h4>AirROI coverage</h4><dl class="kv2"><div><dt>Listings found</dt><dd>${pick.found ?? 0} ${esc(pick.radiusLabel || '')}</dd></div><div><dt>Comps used</dt><dd>${pick.kept ?? 0} (${esc(r.beds || '')}-bed)</dd></div><div><dt>Excluded</dt><dd>${ex.reduce((a, [, n]) => a + n, 0)}${ex.length ? ': ' + ex.map(([k, n]) => `${esc(k)} (${n})`).join(', ') : ''}</dd></div><div><dt>Revenue basis</dt><dd>${esc(subjBasis)}</dd></div><div><dt>Twin match</dt><dd>${D.twin ? esc(D.twin.name) : 'None: no listing with the same bedrooms and bathrooms nearby earns more, so that page is skipped'}</dd></div><div><dt>Tier</dt><dd>By numbers: ${TIERS[D.tierNum]} · By look: ${D.tierLook >= 0 ? TIERS[D.tierLook] : 'no photos to score'}</dd></div><div><dt>AirROI calls</dt><dd>${r.airroiCalls}</dd></div><div><dt>Cover</dt><dd>${esc(({ uploaded: 'Uploaded photo', listing: 'Listing photo', streetview: 'Street View', none: 'No photo' })[(r.cover || {}).source] || 'No photo')}${(r.cover || {}).streetview === 'REQUEST_DENIED' ? ' · Street View not enabled on the key' : ''}</dd></div></dl>
   <h4>Checks</h4><ul class="qc">${checks.map(([okk, t]) => `<li class="${okk ? '' : 'w'}">${okk ? ic('check', 'xs') : ic('circ', 'xs')}${esc(t)}</li>`).join('')}</ul>
   <label for="nt" class="h4">Notes</label><textarea class="input" id="nt" data-k="notes" placeholder="Only MRG sees this">${esc(r.notes || '')}</textarea></aside>`;
     const status = r.status === 'sent' ? chip('Sent', 155, .13) : proofOk ? chip('Ready to send', 255, .14) : chip('Ready for review', 65, .14);
@@ -244,6 +252,11 @@ export function mountReports(root, host) {
         await printReport(documentHtml(S.cur.data, S.cur.text || {}), out.filename);
         S.busy = false; draw(); toast('Choose “Save as PDF” to download it · not sent');
       } catch (err) { fail(err); }
+      return;
+    }
+    if (a === 'r-cover') {
+      try { await host.post({ op: 'cover', id: S.cur.id, choice: b.dataset.v }); await open(S.cur.id, 'review'); S.page = 0; draw(); toast(b.dataset.v === 'none' ? 'Cover set to no photo' : 'Cover photo back'); }
+      catch (err) { fail(err); }
       return;
     }
     if (a === 'r-sent') {

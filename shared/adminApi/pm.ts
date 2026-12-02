@@ -46,6 +46,7 @@ import {
   STEPS as REPORT_STEPS,
   createReport,
   markReportExported,
+  setReportCover,
   getReport,
   listReports,
   markReportSent,
@@ -1728,6 +1729,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(200).json({ ok: true });
         }
         if (op === "export") return res.status(200).json(await markReportExported(id));
+        if (op === "cover") {
+          await setReportCover(id, str(body.choice) === "none" ? "none" : "auto");
+          return res.status(200).json({ ok: true });
+        }
         if (op === "mark_sent") return res.status(200).json(await markReportSent(id, by));
         return res.status(400).json({ error: "Unknown op." });
       }

@@ -100,4 +100,12 @@ if (!/airroi_calls/.test(server) || !/reportsAirroiMonthlyLimit\(\)/.test(server
 if (/sendResendEmail|sendEmail|resend/i.test(server)) fail("reports must not email anything");
 if (/browserbase|playwright/i.test(server)) fail("reports don't use Browserbase: the browser prints the template");
 
+// Street View cover: credited, and the Google key never reaches the page (the image is stored and served signed).
+if (!pages({ ...data, coverPhoto: "https://example.com/sv.jpg", coverCredit: "© Google" }, {})[0].includes("© Google")) fail("Street View cover is credited");
+if (pages({ ...data, coverPhoto: "https://example.com/c.jpg" }, {})[0].includes("© Google")) fail("no Google credit on a listing photo");
+if (/url:\s*img\.toString\(\)|coverPhoto:\s*img/.test(server) || !/streetview\/metadata/.test(server)) fail("Street View: metadata first, and only a stored copy is shown");
+const order = server.slice(server.indexOf("async function chooseCover"), server.indexOf("export async function setReportCover"));
+const at = (t: string) => order.indexOf(t);
+if (!(at('cover === "none"') < at("own[0]") && at("own[0]") < at("subject?.photos?.[0]") && at("subject?.photos?.[0]") < at("streetViewCover("))) fail("cover order: no-photo choice, uploaded, listing, Street View");
+
 console.log("Report 1 harness passed.");
