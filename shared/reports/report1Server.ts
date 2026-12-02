@@ -9,7 +9,7 @@
  */
 import { getSupabaseAdmin } from "../supabase.js";
 import { airroiRawGet, extractAirbnbListingId, mapAirroiListing } from "../airroi.js";
-import { R1_LOGO, documentHtml, type R1Data, type R1Text } from "./report1Pages.js";
+import { R1_LOGO, type R1Data, type R1Text } from "./report1Pages.js";
 import { buildFigures, parseOwnerActuals, pickComps, readListing, type Listing } from "./report1Logic.js";
 
 export const BUCKET = "client-reports";
@@ -503,41 +503,18 @@ export async function markReportSent(id: string, by: string) {
   return { sentAt: at };
 }
 
-/** Prints the approved template with Browserbase (the same remote Chrome Copilot uses) and stores the PDF. */
-export async function exportReportPdf(id: string): Promise<{ url: string; filename: string }> {
+/** Export PDF: the browser prints the approved template ("Save as PDF", as in mrg-report1-pdf.html). The server only
+ * checks the report can go out and records when it was exported. */
+export async function markReportExported(id: string): Promise<{ filename: string; exportedAt: string }> {
   const r = await row(id);
   if (r.status !== "ready" && r.status !== "sent") throw new Error("Generate the report before exporting it.");
-  const { data, text, proofMissing } = await reportDocument(r);
+  const { data, proofMissing } = await reportDocument(r);
   if (!data) throw new Error("Generate the report before exporting it.");
   if (proofMissing.length) throw new Error(`Add the proof page screenshots first: ${proofMissing.join(", ")}.`);
-  const html = documentHtml(data, text);
-  const apiKey = process.env.BROWSERBASE_API_KEY?.trim();
-  if (!apiKey) throw new Error("PDF export needs BROWSERBASE_API_KEY on the server.");
-  const { default: Browserbase } = await import("@browserbasehq/sdk");
-  const { chromium } = await import("playwright-core");
-  const bb = new Browserbase({ apiKey });
-  const session = await bb.sessions.create({ api_timeout: 120 } as never);
-  let bytes: Buffer;
-  try {
-    const browser = await chromium.connectOverCDP(session.connectUrl);
-    try {
-      const ctx = browser.contexts()[0] ?? (await browser.newContext());
-      const page = await ctx.newPage();
-      await page.setContent(html, { waitUntil: "networkidle", timeout: 60_000 });
-      await page.emulateMedia({ media: "print" });
-      bytes = await page.pdf({ format: "Letter", printBackground: true, margin: { top: "0", right: "0", bottom: "0", left: "0" } });
-    } finally {
-      await browser.close().catch(() => undefined);
-    }
-  } finally {
-    await bb.sessions.update(session.id, { status: "REQUEST_RELEASE" } as never).catch(() => undefined);
-  }
-  const path = `${id}/revenue-potential-report.pdf`;
-  await put(path, new Uint8Array(bytes), "application/pdf");
-  await patch(id, { pdf_path: path, pdf_generated_at: new Date().toISOString() });
-  const slug = String(r.inputs.address || r.inputs.subjectTitle || "report").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 60).toLowerCase();
-  const { data: s } = await db().storage.from(BUCKET).createSignedUrl(path, 600, { download: `Revenue-Potential-Report-${slug}.pdf` });
-  return { url: s?.signedUrl || "", filename: `Revenue-Potential-Report-${slug}.pdf` };
+  const at = new Date().toISOString();
+  await patch(id, { pdf_generated_at: at });
+  const slug = String(r.inputs.address || r.inputs.subjectTitle || "report").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 60);
+  return { filename: `Revenue Potential Report - ${slug}`, exportedAt: at };
 }
 
 export async function reportsUsage() {

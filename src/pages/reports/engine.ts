@@ -5,7 +5,7 @@
  * resource=reports (partners only). Nothing is emailed: Export PDF downloads it, Mark as sent records the date.
  */
 import { ICONS } from './reportsDesign';
-import { pages, TIERS } from '../../../shared/reports/report1Pages';
+import { pages, documentHtml, TIERS } from '../../../shared/reports/report1Pages';
 
 const ic = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 const ok = (h, c, L = .6, a) => `oklch(${L} ${c} ${h}${a != null ? ` / ${a}` : ''})`;
@@ -182,6 +182,32 @@ export function mountReports(root, host) {
     im.src = url;
   });
 
+  /* The approved template, printed by the browser in a hidden frame (US Letter, one report page per sheet). */
+  function printReport(html, title) {
+    return new Promise((resolve) => {
+      const f = document.createElement('iframe');
+      f.setAttribute('aria-hidden', 'true');
+      f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+      document.body.appendChild(f);
+      const done = () => { setTimeout(() => f.remove(), 1000); resolve(); };
+      f.onload = async () => {
+        const d = f.contentDocument;
+        d.title = title;
+        const imgs = [...d.querySelectorAll('img')];
+        const bgs = [...d.querySelectorAll('[style*="url("]')].map(el => (/url\('([^']+)'\)/.exec(el.getAttribute('style') || '') || [])[1]).filter(Boolean);
+        await Promise.all([
+          ...imgs.map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })),
+          ...bgs.map(u => new Promise(r => { const im = new Image(); im.onload = im.onerror = r; im.src = u.replace(/%20/g, ' '); })),
+          d.fonts ? d.fonts.ready : null,
+        ]);
+        f.contentWindow.focus();
+        f.contentWindow.print();
+        done();
+      };
+      f.srcdoc = html;
+    });
+  }
+
   async function generate() {
     const F = S.form, A = S.mode === 'addr';
     S.err = ''; S.busy = true; draw();
@@ -215,8 +241,8 @@ export function mountReports(root, host) {
       S.busy = 'export'; S.err = ''; draw();
       try {
         const out = await host.post({ op: 'export', id: S.cur.id });
-        const l = document.createElement('a'); l.href = out.url; l.download = out.filename; document.body.appendChild(l); l.click(); l.remove();
-        S.busy = false; draw(); toast('PDF exported · not sent');
+        await printReport(documentHtml(S.cur.data, S.cur.text || {}), out.filename);
+        S.busy = false; draw(); toast('Choose “Save as PDF” to download it · not sent');
       } catch (err) { fail(err); }
       return;
     }

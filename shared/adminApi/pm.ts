@@ -45,7 +45,7 @@ import { appSetupCounts, launchInfo } from "../pm/unitStravo.js";
 import {
   STEPS as REPORT_STEPS,
   createReport,
-  exportReportPdf,
+  markReportExported,
   getReport,
   listReports,
   markReportSent,
@@ -1727,7 +1727,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           await saveReportText(id, (body.text || {}) as Record<string, string>, body.notes === undefined ? undefined : str(body.notes));
           return res.status(200).json({ ok: true });
         }
-        if (op === "export") return res.status(200).json(await exportReportPdf(id));
+        if (op === "export") return res.status(200).json(await markReportExported(id));
         if (op === "mark_sent") return res.status(200).json(await markReportSent(id, by));
         return res.status(400).json({ error: "Unknown op." });
       }

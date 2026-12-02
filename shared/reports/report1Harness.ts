@@ -90,5 +90,6 @@ const server = readFileSync(new URL("./report1Server.ts", import.meta.url), "utf
 if (pm.indexOf('resource === "reports"') < pm.indexOf("verifyAdminSessionToken(token)")) fail("reports route sits before the admin session check");
 if (!/airroi_calls/.test(server) || !/reportsAirroiMonthlyLimit\(\)/.test(server)) fail("report AirROI calls aren't logged and capped");
 if (/sendResendEmail|sendEmail|resend/i.test(server)) fail("reports must not email anything");
+if (/browserbase|playwright/i.test(server)) fail("reports don't use Browserbase: the browser prints the template");
 
 console.log("Report 1 harness passed.");
