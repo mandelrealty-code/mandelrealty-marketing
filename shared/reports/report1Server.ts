@@ -5,12 +5,13 @@
  * AirROI is the only market data source. Every AirROI call made by a report is logged (airroi_calls, source "report")
  * and reports have their own monthly cap (REPORTS_AIRROI_MONTHLY_LIMIT, default 150), so they can't use up the
  * website's free report allowance on the same key. A report makes 2 calls with a listing link (the listing, its
- * comparables) or 1 with an address only (comparables; the address is geocoded with Google, not AirROI).
+ * comparables) or 1 with an address only (comparables; the address is geocoded with Google, not AirROI), plus 2 for
+ * seasonality (the market lookup and its monthly metrics). Seasonality is best effort: no data hides the chart.
  */
 import { getSupabaseAdmin } from "../supabase.js";
-import { airroiRawGet, extractAirbnbListingId, mapAirroiListing } from "../airroi.js";
-import { R1_LOGO, type R1Data, type R1Text } from "./report1Pages.js";
-import { RANGE_STEPS_KM, buildFigures, buildNewListingFigures, withoutDollarFigures, compsSubtitle, parseOwnerActuals, pickComps, rangeKmFor, readListing, typeClassOf, type Listing } from "./report1Logic.js";
+import { airroiRawGet, airroiRawPost, extractAirbnbListingId, mapAirroiListing, mapMonthlyMetrics } from "../airroi.js";
+import { PROOF_ROOMS, R1_LOGO, type R1Data, type R1Text } from "./report1Pages.js";
+import { RANGE_STEPS_KM, buildDoc, featureRows, parseOwnerActuals, pickComps, rangeKmFor, readListing, seasonFrom, typeClassOf, type Listing, type ProPhotos } from "./report1Logic.js";
 
 export const BUCKET = "client-reports";
 const PROOF_BEFORE = "proof/before";
@@ -116,14 +117,14 @@ export async function reportsAirroiUsedThisMonth(): Promise<number> {
   if (error) throw missingSql(error);
   return count ?? 0;
 }
-async function airroiCall(reportId: string, path: string, params: Record<string, string | number | undefined>) {
+async function airroiCall(reportId: string, path: string, params: Record<string, string | number | undefined>, body?: Record<string, unknown>) {
   const used = await reportsAirroiUsedThisMonth();
   if (used >= reportsAirroiMonthlyLimit()) {
     throw new Error(`Reports have used this month's AirROI allowance (${used} calls), so the website's free report keeps its share. It resets on the 1st.`);
   }
   let ok = true;
   try {
-    return await airroiRawGet(path, params);
+    return body ? await airroiRawPost(path, body) : await airroiRawGet(path, params);
   } catch (e) {
     ok = false;
     throw e;
@@ -152,6 +153,25 @@ async function geocode(address: string): Promise<{ lat: number; lng: number; loc
   return { lat: loc.lat, lng: loc.lng, locality };
 }
 
+/* ---------------- seasonality (AirROI market monthly metrics) ---------------- */
+async function marketSeason(reportId: string, lat: number, lng: number, beds: number): Promise<number[] | null> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  try {
+    const m = await airroiCall(reportId, "/markets/lookup", { lat, lng });
+    const market = { country: String(m.country || ""), region: String(m.region || ""), locality: String(m.locality || "") };
+    if (!market.country || !market.region || !market.locality) return null;
+    const data = await airroiCall(reportId, "/markets/metrics/all", {}, {
+      market,
+      filter: { bedrooms: { eq: beds }, room_type: { eq: "entire_home" } },
+      currency: "native",
+      num_months: 12,
+    });
+    return seasonFrom(mapMonthlyMetrics(data));
+  } catch {
+    return null;
+  }
+}
+
 /* ---------------- Claude ---------------- */
 type Img = { url: string };
 async function claudeJson<T>(system: string, text: string, images: Img[] = []): Promise<T | null> {
@@ -159,7 +179,7 @@ async function claudeJson<T>(system: string, text: string, images: Img[] = []): 
   if (!key) throw new Error("ANTHROPIC_API_KEY is not set on the server.");
   const model = process.env.REPORTS_AI_MODEL?.trim() || "claude-sonnet-4-6";
   const content: unknown[] = [
-    ...images.filter((i) => /^https:\/\//.test(i.url)).slice(0, 12).map((i) => ({ type: "image", source: { type: "url", url: i.url } })),
+    ...images.filter((i) => /^https:\/\//.test(i.url)).slice(0, 16).map((i) => ({ type: "image", source: { type: "url", url: i.url } })),
     { type: "text", text },
   ];
   const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -364,9 +384,15 @@ export async function runStep(reportId: string, step: Step): Promise<{ status: R
       await patch(reportId, { comps: pick.kept, tiers, status: "needs_data" });
       return { status: "needs_data", message: "Not enough comparable listings" };
     }
+    /* Seasonality: AirROI's market monthly revenue, fetched once per report (also on a rebuild of an older report). */
+    if (res.season === undefined) {
+      res.season = await marketSeason(reportId, Number(res.lat), Number(res.lng), Number(res.bedrooms));
+      await patch(reportId, { airroi_results: res });
+    }
+    const season = (res.season as number[] | null) ?? null;
     /* Address only = a new listing that isn't live yet: figures come from the comps alone (no owner earnings). */
     if (I.mode === "addr") {
-      const built = buildNewListingFigures({ bedrooms: Number(res.bedrooms), comps: pick.kept });
+      const built = buildDoc({ newListing: true, subject: null, bedrooms: Number(res.bedrooms), comps: pick.kept, rangeKm: range.km, season });
       tiers.doc = built.doc;
       tiers.facts = built.facts;
       tiers.twinId = null;
@@ -381,10 +407,10 @@ export async function runStep(reportId: string, step: Step): Promise<{ status: R
       if (parsed) actuals = { revenue: parsed.revenue, nights: parsed.nights };
       tiers.actuals = parsed;
     }
-    const built = buildFigures({ subject, bedrooms: Number(res.bedrooms), bathrooms: Number(res.bathrooms), comps: pick.kept, actuals });
+    const built = buildDoc({ newListing: false, subject, bedrooms: Number(res.bedrooms), comps: pick.kept, rangeKm: range.km, actuals, season });
     tiers.doc = built.doc;
     tiers.facts = built.facts;
-    tiers.twinId = built.twinId;
+    tiers.twinId = null;
     await patch(reportId, { comps: pick.kept, tiers });
     return { status: r.status };
   }
@@ -392,75 +418,44 @@ export async function runStep(reportId: string, step: Step): Promise<{ status: R
   if (step === "score") {
     const doc = tiers.doc as R1Data;
     const comps = (r.comps || []) as Listing[];
-    const subject = res.subject as Listing | null;
+    const subject = res.subject as (Listing & { fromListing?: boolean }) | null;
     const own = await Promise.all((r.files?.photos || []).map((p) => signed(p)));
-    const subjectPhotos = (own.length ? own : subject?.photos || []).slice(0, 6);
-    const twin = comps.find((c) => c.id === tiers.twinId) || null;
-    const compPhotos = comps.slice(0, 3).map((c) => c.photos[0]).filter(Boolean);
-    if (!subjectPhotos.length) {
-      tiers.look = { tier: -1, byLook: "Add photos of the unit to score its look." };
+    const subjectPhotos = (own.length ? own : doc.newListing ? [] : subject?.photos || []).slice(0, 6);
+    const covers = comps.map((c) => c.photos[0] || "");
+    const checked = covers.map((u, i) => ({ u, i })).filter((x) => /^https:\/\//.test(x.u));
+    let pro: ProPhotos = null;
+    if (!subjectPhotos.length && !checked.length) {
+      tiers.look = { tier: -1, byLook: "No photos to check." };
     } else {
-      const ask = `Images 1 to ${subjectPhotos.length} are the owner's unit. ${compPhotos.length ? `The next ${compPhotos.length} are the cover photos of the top comparable listings nearby, best first.` : ""}${twin ? ` The last image is the cover photo of "${twin.name}", a listing with the same bedrooms and bathrooms that earns more.` : ""}
-Score the owner's unit by look against short-term rental listings: 0 Below average, 1 Average, 2 Mid to upper, 3 Upper scale / Luxury.
-Return {"tier":0-3,"byLook":"one or two sentences on how it looks to a guest","weakestPhoto":index from 1,"gaps":["up to 5 short visual changes that would close the gap with the top listings"]${twin ? `,"twin":{"design":"one sentence","furniture":"one sentence","photos":"one sentence","title":"one sentence comparing titles: theirs \\"${twin.name}\\", the owner's \\"${subject?.name || ""}\\"","caption":"one sentence comparing the owner's weakest photo to their cover photo"}` : ""}}`;
-      const out = await claudeJson<{ tier?: number; byLook?: string; weakestPhoto?: number; gaps?: string[]; twin?: Record<string, string> }>(
+      const ask = `${subjectPhotos.length ? `Images 1 to ${subjectPhotos.length} are the owner's ${doc.newListing ? "home (not listed yet)" : "unit"}. ` : ""}${checked.length ? `The next ${checked.length} images are the cover photos of the comparable listings nearby, in order.` : ""}
+For each comparable cover photo, say whether it looks professionally shot (proper exposure and lighting, wide-angle, level and sharp, staged), true or false.${subjectPhotos.length ? ` Say whether the owner's photos look professionally shot. Score the owner's place by look against short-term rental listings: 0 Below average, 1 Average, 2 Mid to upper, 3 Upper scale / Luxury.` : ""}
+Return {"proComps":[true or false, one per comparable cover photo, in order]${subjectPhotos.length ? ',"ownPro":true or false,"tier":0-3,"byLook":"one or two sentences on how it looks to a guest","gaps":["up to 5 short visual changes that would close the gap with the top listings"]' : ""}}`;
+      const out = await claudeJson<{ proComps?: unknown[]; ownPro?: unknown; tier?: number; byLook?: string; gaps?: string[] }>(
         RULES,
         ask,
-        [...subjectPhotos, ...compPhotos, ...(twin?.photos[0] ? [twin.photos[0]] : [])].map((url) => ({ url })),
+        [...subjectPhotos, ...checked.map((x) => x.u)].map((url) => ({ url })),
       );
-      const t = Math.max(0, Math.min(3, Math.round(Number(out?.tier ?? 1))));
-      tiers.look = { tier: t, byLook: out?.byLook || "", weakest: Math.max(0, (Number(out?.weakestPhoto) || 1) - 1), gaps: (out?.gaps || []).slice(0, 5), twin: out?.twin || null };
+      const flags = Array.isArray(out?.proComps) ? out!.proComps : [];
+      /* Only a full answer counts: one true/false per checked photo, and every comp checked. Otherwise the row is dropped. */
+      if (flags.length === checked.length && checked.length === comps.length && flags.every((f) => typeof f === "boolean")) {
+        pro = { comps: flags as boolean[], subject: typeof out?.ownPro === "boolean" && !doc.newListing ? out.ownPro : null };
+      }
+      const t = subjectPhotos.length ? Math.max(0, Math.min(3, Math.round(Number(out?.tier ?? 1)))) : -1;
+      tiers.look = { tier: t, byLook: out?.byLook || "", gaps: (out?.gaps || []).slice(0, 5), pro };
     }
     const look = tiers.look as { tier: number };
     doc.tierLook = look.tier;
+    const lite = doc.newListing || !subject?.fromListing ? null : { name: subject.name, amenities: subject.amenities || [], guests: subject.guests };
+    doc.features = featureRows(comps, lite, pro);
     tiers.doc = doc;
     await patch(reportId, { tiers });
     return { status: r.status };
   }
 
   if (step === "write") {
-    const doc = tiers.doc as R1Data;
-    const F = (tiers.facts || {}) as Record<string, unknown>;
-    const look = (tiers.look || {}) as { byLook?: string; gaps?: string[]; twin?: Record<string, string> | null };
-    const pick = (tiers.pick || {}) as { radiusLabel?: string; kept?: number; rangeKm?: number };
-    if (doc.newListing) {
-      /* A new listing: the copy may only describe what homes like this earn and how setup changes it. */
-      const ask = `Facts: a new short-term rental that is not listed yet, ${res.bedrooms} bedrooms. Similar homes ${pick.radiusLabel} earn ${doc.earnRange} a year (lowest to top). Typical setup: ${doc.scenarios[0][1]}. Well set up: ${doc.scenarios[1][1]}. MRG setup: ${doc.scenarios[2][1]}. Visual changes noted: ${(look.gaps || []).join("; ") || "none"}.
-Never say or imply the owner earns anything today or has a listing. Do not mention any dollar amounts. Return {"changes":"one sentence on what an MRG setup includes for a home like this"}`;
-      const out = await claudeJson<Record<string, string>>(RULES, ask);
-      const T: R1Text = { ...(r.page_text || {}) };
-      const set = (k: string, v: string | undefined) => { if (v && !T[k]) T[k] = v; };
-      set("p3.title", compsSubtitle(Number(res.bedrooms), "home", Number(pick.rangeKm) || 1));
-      set("p6.changes", withoutDollarFigures(out?.changes || ""));
-      doc.page6.gaps = [...new Set([...(look.gaps || []), ...doc.page6.gaps])].slice(0, 5);
-      tiers.doc = doc;
-      tiers.written = true;
-      await patch(reportId, { tiers, page_text: T });
-      return { status: r.status };
-    }
-    const ask = `Facts: the owner's place ranks ${F.rank} of ${F.of} comparable ${res.bedrooms}-bedroom listings ${pick.radiusLabel} by 12-month revenue (about the ${F.percentile}th percentile). ${F.aboveYou} listings earn more; the top one earns about ${F.topVsYouPct}% more. Today: ${doc.today.revenue}. Upper tier: ${doc.scenarios[1][1]}. Luxury tier: ${doc.scenarios[2][1]}. Yearly gap: ${doc.gap}.${doc.twin ? ` A twin listing (${doc.twin.name}) with the same bedrooms and bathrooms earns ${F.twinMoreRange} more per year.` : ""} Visual gaps: ${(look.gaps || []).join("; ") || "none noted"}.
-Return {"byNumbers":"one sentence on where it ranks by revenue","rank":"one or two sentences for 'Where you rank'","changes":"one sentence on what changes in the MRG version, with no dollar amounts"${doc.twin ? `,"twinLead":"two sentences: on paper it's the same unit, yet it earns ${F.twinMoreRange} more per year; here's why"` : ""}}`;
-    const out = await claudeJson<Record<string, string>>(RULES, ask);
-    const T: R1Text = { ...(r.page_text || {}) };
-    const set = (k: string, v: string | undefined) => { if (v && !T[k]) T[k] = v; };
-    set("p2.byNumbers", out?.byNumbers || `Ranks ${F.rank} of ${F.of} comparables by 12-month revenue (about the ${F.percentile}th percentile).`);
-    set("p2.byLook", look.byLook || "");
-    set("p3.rank", out?.rank || `${F.rank} of ${F.of}.`);
-    /* The comps page title states the range used, e.g. "Comparable 5-bed homes within 10 km". */
-    set("p3.title", compsSubtitle(Number(res.bedrooms), String((res.subject as Listing | null)?.propertyType || ""), Number(pick.rangeKm) || 1));
-    set("p6.changes", withoutDollarFigures(out?.changes || ""));
-    if (doc.twin) {
-      set("p5.lead", out?.twinLead || "");
-      const tw = look.twin || {};
-      doc.twin.other = [["Design", tw.design || ""], ["Furniture and decor", tw.furniture || ""], ["Photos", tw.photos || ""], ["Title and description", tw.title || ""]];
-      set("p5.caption", tw.caption || "");
-      const w = (r.files?.photos || [])[Number((tiers.look as { weakest?: number }).weakest) || 0];
-      if (w) doc.twin.yourPhoto = `file:${w}`;
-    }
-    doc.page6.gaps = [...new Set([...(look.gaps || []), ...doc.page6.gaps])].slice(0, 5);
-    tiers.doc = doc;
+    /* v2 copy (headings, takeaways, feature summary) is written from the figures in report1Pages, editable on review. */
     tiers.written = true;
-    await patch(reportId, { tiers, page_text: T });
+    await patch(reportId, { tiers });
     return { status: r.status };
   }
 
@@ -475,7 +470,6 @@ const PROOF_DEFAULT = {
   beforeAmount: "$26,995",
   afterLabel: "May to Dec 2026, with MRG",
   afterAmount: "$60,839",
-  listings: [] as [string, string, string, string][],
 };
 
 /**
@@ -532,15 +526,68 @@ async function streetViewCover(r: Row): Promise<StreetView> {
   return out;
 }
 
-/** Cover order: first uploaded photo, the listing's AirROI cover photo, Street View of the address, then plain dark.
+/** Cover order: the listing's AirROI cover photo, the first uploaded photo, Street View of the address, then plain dark.
  * "none" (set on the review screen) forces the plain dark cover. */
 async function chooseCover(r: Row, own: string[], subject: Listing | null): Promise<{ url: string; source: "uploaded" | "listing" | "streetview" | "none"; credit: string; streetview?: StreetView }> {
   if (r.tiers?.cover === "none") return { url: "", source: "none", credit: "" };
-  if (own[0]) return { url: own[0], source: "uploaded", credit: "" };
   if (subject?.photos?.[0]) return { url: subject.photos[0], source: "listing", credit: "" };
+  if (own[0]) return { url: own[0], source: "uploaded", credit: "" };
   const sv = await streetViewCover(r);
   if (sv.status === "OK" && sv.path) return { url: await signed(sv.path), source: "streetview", credit: "© Google", streetview: sv };
   return { url: "", source: "none", credit: "", streetview: sv };
+}
+
+/**
+ * Page 3 map: Google Static Maps with the comps numbered by rank (top 3 dark) and the address as a gold pin. Fetched once
+ * on the server and kept in the private bucket, so the key never reaches the page or the PDF. Remembered on the report
+ * and rebuilt when the comps change.
+ */
+type MapShot = { status: string; path?: string; key?: string; checkedAt: string };
+async function staticMap(r: Row): Promise<MapShot> {
+  const comps = ((r.comps || []) as Listing[]).filter((c) => c.lat != null && c.lng != null);
+  const lat = Number(r.airroi_results?.lat), lng = Number(r.airroi_results?.lng);
+  const sig = `${lat},${lng}|${comps.map((c) => c.id).join(",")}`;
+  const known = r.tiers?.map as MapShot | undefined;
+  if (known && known.key === sig && known.status === "OK" && known.path) return known;
+  const key = String(process.env.GOOGLE_MAPS_API_KEY || "").trim();
+  const now = new Date().toISOString();
+  let out: MapShot;
+  if (!key) out = { status: "NO_KEY", key: sig, checkedAt: now };
+  else if (!Number.isFinite(lat) || !Number.isFinite(lng) || !comps.length) out = { status: "NO_LOCATION", key: sig, checkedAt: now };
+  else {
+    try {
+      const u = new URL("https://maps.googleapis.com/maps/api/staticmap");
+      u.searchParams.set("size", "640x400");
+      u.searchParams.set("scale", "2");
+      u.searchParams.set("maptype", "roadmap");
+      for (const st of ["feature:poi|visibility:off", "feature:transit|visibility:simplified", "saturation:-60"]) u.searchParams.append("style", st);
+      comps.slice(0, 9).forEach((c, i) => u.searchParams.append("markers", `size:mid|color:${i < 3 ? "0x111111" : "0xffffff"}|label:${i + 1}|${c.lat},${c.lng}`));
+      u.searchParams.append("markers", `color:0xc4a35a|${lat},${lng}`);
+      u.searchParams.set("key", key);
+      const res = await fetch(u.toString(), { signal: AbortSignal.timeout(20_000) });
+      const type = res.headers.get("content-type") || "";
+      if (!res.ok || !type.startsWith("image/")) out = { status: `HTTP_${res.status}`, key: sig, checkedAt: now };
+      else {
+        const path = `${r.id}/map.png`;
+        await put(path, new Uint8Array(await res.arrayBuffer()), type);
+        out = { status: "OK", path, key: sig, checkedAt: now };
+      }
+    } catch {
+      out = { status: "ERROR", key: sig, checkedAt: now };
+    }
+  }
+  r.tiers = { ...(r.tiers || {}), map: out };
+  await patch(r.id, { tiers: r.tiers });
+  return out;
+}
+
+/** Rebuild with the current layout: start again from picking comps, reusing the AirROI listings already fetched. */
+export async function rebuildReport(id: string) {
+  const r = await row(id);
+  const tiers = { ...(r.tiers || {}) };
+  for (const k of ["pick", "doc", "facts", "twinId", "look", "actuals", "stopped", "written"]) delete tiers[k];
+  await patch(id, { tiers, page_text: {}, comps: [], status: r.status === "sent" ? "sent" : "draft" });
+  return { ok: true };
 }
 
 /** "Try a wider range": set the range and start again from picking comps. The AirROI listings already fetched are reused,
@@ -583,7 +630,7 @@ function nextStep(r: Row): Step | null {
   if (r.status === "needs_data") return null;
   if (!r.tiers?.look) return "score";
   if (!r.tiers?.written && !r.page_text?.["p2.byNumbers"]) return "write";
-  if (r.status === "draft") return "render";
+  if (r.status === "draft" || !r.tiers?.written) return "render";
   return null;
 }
 
@@ -592,39 +639,43 @@ export async function setReportCover(id: string, choice: "none" | "auto") {
   await patch(id, { tiers: { ...(r.tiers || {}), cover: choice === "none" ? "none" : "auto" } });
 }
 
-async function resolve(url: string): Promise<string> {
-  return url.startsWith("file:") ? signed(url.slice(5)) : url;
-}
 
-export async function reportDocument(r: Row): Promise<{ data: R1Data | null; text: R1Text; proofMissing: string[]; cover?: Awaited<ReturnType<typeof chooseCover>> }> {
+export async function reportDocument(r: Row): Promise<{ data: R1Data | null; text: R1Text; proofMissing: string[]; cover?: Awaited<ReturnType<typeof chooseCover>>; map?: MapShot; old?: boolean }> {
   const doc = (r.tiers?.doc || null) as R1Data | null;
   const [beforeOk, afterOk] = await Promise.all([exists(PROOF_BEFORE), exists(PROOF_AFTER)]);
-  const proofMissing = [!beforeOk ? "Before dashboard screenshot" : "", !afterOk ? "After dashboard screenshot" : ""].filter(Boolean);
+  const proofMissing = [!beforeOk ? "2025 dashboard screenshot" : "", !afterOk ? "2026 dashboard screenshot" : ""].filter(Boolean);
   if (!doc) return { data: null, text: r.page_text || {}, proofMissing };
+  /* Made with the old 9-page layout: the review screen offers a rebuild instead of showing it. */
+  if (doc.v !== 2) return { data: null, text: r.page_text || {}, proofMissing, old: true };
   const own = await Promise.all((r.files?.photos || []).map((p) => signed(p)));
   const subject = (r.airroi_results?.subject || null) as Listing | null;
   const coverPick = await chooseCover(r, own, subject);
-  const cover = coverPick.url;
+  const map = await staticMap(r);
   const data: R1Data = {
     ...doc,
-    owner: r.inputs.owner || "the owner",
-    title: r.inputs.subjectTitle ? String(r.inputs.subjectTitle) : r.inputs.address || "",
+    owner: r.inputs.owner || "",
     address: r.inputs.address || String(r.inputs.subjectTitle || ""),
+    area: String(r.airroi_results?.locality || r.inputs.city || ""),
     date: new Date(r.created_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Toronto" }),
-    coverPhoto: cover,
+    coverPhoto: coverPick.url,
     coverCredit: coverPick.credit,
-    page6: { ...doc.page6, rendering: "", todayPhoto: own[0] || subject?.photos?.[0] || "" },
-    proof: { ...PROOF_DEFAULT, beforeImg: beforeOk ? await signed(PROOF_BEFORE) : "", afterImg: afterOk ? await signed(PROOF_AFTER) : "" },
+    mapImg: map.status === "OK" && map.path ? await signed(map.path) : "",
+    rendering: "",
+    proof: {
+      ...PROOF_DEFAULT,
+      chart25: beforeOk ? await signed(PROOF_BEFORE) : "",
+      chart26: afterOk ? await signed(PROOF_AFTER) : "",
+      roomBefore: PROOF_ROOMS.before,
+      roomAfter: PROOF_ROOMS.after,
+      afterIsRendering: PROOF_ROOMS.afterIsRendering,
+    },
   };
-  /* The twin page compares the owner's own photos only; a Street View shot isn't one of them. */
-  const ownPhoto = own[0] || subject?.photos?.[0] || "";
-  if (data.twin) data.twin = { ...data.twin, yourPhoto: await resolve(data.twin.yourPhoto || ownPhoto), theirPhoto: data.twin.theirPhoto };
-  return { data, text: r.page_text || {}, proofMissing, cover: coverPick };
+  return { data, text: r.page_text || {}, proofMissing, cover: coverPick, map };
 }
 
 export async function getReport(id: string) {
   const r = await row(id);
-  const { data, text, proofMissing, cover } = await reportDocument(r);
+  const { data, text, proofMissing, cover, map, old } = await reportDocument(r);
   const photos = await Promise.all((r.files?.photos || []).map((p) => signed(p)));
   return {
     id: r.id,
@@ -649,6 +700,11 @@ export async function getReport(id: string) {
     pdfAt: r.pdf_generated_at,
     stopped: !!r.tiers?.stopped,
     nextStep: nextStep(r),
+    oldLayout: !!old,
+    map: map ? map.status : "",
+    season: data ? !!data.season : null,
+    featureRows: data ? data.features.length : null,
+    proChecked: !!(r.tiers?.look as { pro?: unknown } | undefined)?.pro,
     cover: cover ? { source: cover.source, choice: r.tiers?.cover === "none" ? "none" : "auto", streetview: cover.streetview?.status || (r.tiers?.streetview as StreetView | undefined)?.status || "" } : null,
     logo: R1_LOGO,
   };
@@ -657,7 +713,7 @@ export async function getReport(id: string) {
 export async function saveReportText(id: string, text: R1Text, notes?: string) {
   const r = await row(id);
   const T: R1Text = { ...(r.page_text || {}) };
-  for (const [k, v] of Object.entries(text || {})) if (/^p\d\.[a-zA-Z0-9]+$/.test(k)) T[k] = String(v).slice(0, 2000);
+  for (const [k, v] of Object.entries(text || {})) if (/^p\d{1,2}\.[a-zA-Z0-9]+$/.test(k)) T[k] = String(v).slice(0, 2000);
   await patch(id, { page_text: T, ...(notes !== undefined ? { internal_notes: String(notes).slice(0, 10000) } : {}) });
 }
 

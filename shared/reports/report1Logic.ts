@@ -2,7 +2,7 @@
  * Report 1 rules (Ryan's build spec, Report 1): comp selection, tiers, ranges and the owner's uploaded 12 months.
  * Pure functions, no database or network, so the harness can check them.
  */
-import type { R1Comp, R1Data } from "./report1Pages.js";
+import type { R1Comp, R1Data, R1Feature } from "./report1Pages.js";
 
 /** One listing as the report needs it, read defensively from AirROI's raw rows. */
 export type Listing = {
@@ -200,7 +200,6 @@ export function range(low: number, high: number): string {
   if (a === b) b = a + 1000;
   return `${money(Math.max(0, a))} to ${money(b)}`;
 }
-const kShort = (n: number) => `≈ $${Math.round(n / 1000)}k`;
 
 /** The owner's uploaded platform export (Airbnb, VRBO or Booking.com CSV): last 12 months of gross earnings and nights. */
 export function parseOwnerActuals(csv: string): { revenue: number; nights: number | null; rows: number; months: number } | null {
@@ -240,210 +239,225 @@ export function parseOwnerActuals(csv: string): { revenue: number; nights: numbe
   return { revenue, nights: nightsList.length ? nightsList.reduce((a, b) => a + b, 0) : null, rows: use.length, months };
 }
 
-const AMENITY_LABEL: [RegExp, string][] = [
-  [/free.*parking|parking/i, "Free parking"], [/workspace/i, "Dedicated workspace"], [/espresso|coffee/i, "Coffee setup"],
-  [/blackout/i, "Blackout blinds"], [/self.?check.?in|smart lock|lockbox|keypad/i, "Self check-in"], [/board games|games/i, "Board games"],
-  [/balcony|patio/i, "Balcony or patio"], [/washer/i, "In-suite washer"], [/dryer/i, "Dryer"], [/hot tub/i, "Hot tub"], [/pool/i, "Pool"],
-  [/gym/i, "Gym"], [/ev charger/i, "EV charger"], [/air conditioning|central air/i, "Air conditioning"], [/dishwasher/i, "Dishwasher"],
-  [/bbq|grill/i, "BBQ grill"], [/fireplace/i, "Fireplace"], [/crib/i, "Crib"], [/pets? allowed/i, "Pets allowed"], [/view/i, "A view"],
-];
-export function amenityLabels(list: string[]): string[] {
-  const out = new Set<string>();
-  for (const a of list) for (const [re, l] of AMENITY_LABEL) if (re.test(a)) out.add(l);
-  return [...out];
-}
 
-export type Built = {
-  doc: Omit<R1Data, "proof" | "owner" | "title" | "address" | "date" | "coverPhoto" | "page6"> & {
-    page6: Omit<R1Data["page6"], "rendering" | "todayPhoto">;
-  };
-  twinId: string | null;
-  luxury: Listing[];
-  subjectRevenue: number;
-  facts: Record<string, unknown>;
+/* ---------------- v2 (mrg-report1-v2.html): one builder for both versions ---------------- */
+
+/** "$149k". */
+export const kShort = (n: number) => `$${Math.round(n / 1000)}k`;
+const pctOf = (o: number) => `${Math.round(o * 100)}%`;
+const pctile = (arr: number[], p: number) => (arr.length ? arr[Math.min(arr.length - 1, Math.max(0, Math.round((p / 100) * (arr.length - 1))))] : 0);
+const median = (arr: number[]) => {
+  if (!arr.length) return 0;
+  const a = [...arr].sort((x, y) => x - y), m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
 };
-
-/** Numbers for pages 2 to 6 from the subject (listing or owner actuals) and the chosen comps. Ranges only. */
-export function buildFigures(input: {
-  subject: (Listing & { fromListing: boolean }) | null;
-  bedrooms: number;
-  bathrooms: number;
-  comps: CompPick["kept"];
-  actuals: { revenue: number; nights: number | null } | null;
-}): Built {
-  const C = input.comps;
-  const revs = C.map((c) => c.revenue ?? 0).sort((a, b) => a - b);
-  const q = (p: number) => revs[Math.min(revs.length - 1, Math.max(0, Math.round((p / 100) * (revs.length - 1))))];
-  const S = input.subject;
-  const hasListing = !!S?.fromListing && !!S.revenue;
-  // Today: the owner's actuals, else the listing's trailing 12 months, else what comparable units earn (40th to 60th pct).
-  const subjRev = input.actuals?.revenue ?? (hasListing ? S!.revenue! : (q(40) + q(60)) / 2);
-  const todayLow = input.actuals ? subjRev * 0.95 : hasListing ? subjRev * 0.93 : q(40);
-  const todayHigh = input.actuals ? subjRev * 1.05 : hasListing ? subjRev * 1.07 : q(60);
-  const adrs = C.map((c) => c.adr ?? 0).filter(Boolean).sort((a, b) => a - b);
-  const occs = C.map((c) => c.occupancy ?? 0).filter(Boolean).sort((a, b) => a - b);
-  const mid = (a: number[]) => (a.length ? a[Math.floor(a.length / 2)] : 0);
-  let adr = hasListing && S!.adr ? S!.adr : mid(adrs);
-  let occ = hasListing && S!.occupancy ? S!.occupancy : mid(occs);
-  if (input.actuals?.nights) { adr = input.actuals.revenue / input.actuals.nights; occ = Math.min(1, input.actuals.nights / 365); }
-  const all = [...revs, subjRev];
-  const pct = percentileOf(subjRev, all);
-  const tierNum = tierOf(pct);
-  const rank = [...C.map((c) => c.revenue ?? 0), subjRev].sort((a, b) => b - a).indexOf(subjRev) + 1;
-  const luxury = C.slice(0, Math.min(2, C.length));
-  /* The MRG target: exactly what the top comps (Upper scale / Luxury) earn, used on page 4, the gap and page 5. */
-  const luxLow = Math.min(...luxury.map((c) => c.revenue ?? 0));
-  const luxHigh = Math.max(...luxury.map((c) => c.revenue ?? 0));
-  /* Upper tier: the comps just below the luxury benchmark (70th percentile up to the best of the rest). */
-  const rest = C.filter((c) => !luxury.includes(c)).map((c) => c.revenue ?? 0).sort((a, b) => a - b);
-  const restQ = (p: number) => (rest.length ? rest[Math.min(rest.length - 1, Math.max(0, Math.round((p / 100) * (rest.length - 1))))] : q(70));
-  const upLow = restQ(70);
-  const upHigh = Math.min(Math.max(rest[rest.length - 1] ?? upLow, upLow * 1.08), luxLow);
-  const gapLow = Math.max(0, luxLow - todayHigh), gapHigh = Math.max(gapLow + 1000, luxHigh - todayLow);
-  const comps: R1Comp[] = C.map((c) => ({
-    name: c.name, url: c.url, beds: c.bedrooms, revenue: kShort(c.revenue ?? 0), adr: c.adr ? money(c.adr) : "—",
-    occ: c.occupancy ? `${Math.round(c.occupancy * 100)}%` : "—", rating: c.rating ? c.rating.toFixed(2) : "—",
-    /* The luxury benchmark (top 5 to 10%) is the top comps the luxury scenario uses. */
-    tier: luxury.includes(c) ? 3 : Math.min(2, tierOf(percentileOf(c.revenue ?? 0, all))), photo: c.photos[0] || "",
-  }));
-  const youRow: R1Comp = {
-    name: "Your property", url: "", beds: input.bedrooms, revenue: kShort(subjRev), adr: adr ? money(adr) : "—",
-    occ: occ ? `${Math.round(occ * 100)}%` : "—", rating: hasListing && S!.rating ? S!.rating.toFixed(2) : "—", tier: tierNum,
-    photo: S?.photos[0] || "", you: true,
-  };
-  const rows = [...comps];
-  rows.splice(rank - 1, 0, youRow);
-  // Twin: a true match only (same bedrooms and bathrooms, same area), earning more than the subject.
-  const twin = hasListing ? C.find((c) => c.bedrooms === input.bedrooms && c.bathrooms === input.bathrooms && (c.revenue ?? 0) > subjRev) ?? null : null;
-  const kMax = Math.ceil((luxHigh * 1.05) / 1000);
-  const twinDoc = twin && S
-    ? {
-        name: twin.name, url: twin.url,
-        rows: [
-          ["12-month revenue", kShort(subjRev), kShort(twin.revenue ?? 0)],
-          ["Average nightly rate", adr ? money(adr) : "—", twin.adr ? money(twin.adr) : "—"],
-          ["Occupancy", occ ? `${Math.round(occ * 100)}%` : "—", twin.occupancy ? `${Math.round(twin.occupancy * 100)}%` : "—"],
-          ["Rating", S.rating ? S.rating.toFixed(2) : "—", twin.rating ? twin.rating.toFixed(2) : "—"],
-          ["Reviews", S.reviews != null ? String(S.reviews) : "—", twin.reviews != null ? String(twin.reviews) : "—"],
-          ["Guest Favourite", S.guestFavorite ? "Yes" : "No", twin.guestFavorite ? "Yes" : "No"],
-          ["Title", S.name, twin.name],
-          ["Photos", S.photosCount != null ? String(S.photosCount) : "—", twin.photosCount != null ? String(twin.photosCount) : "—"],
-        ] as [string, string, string][],
-        theirs: amenityLabels(twin.amenities).filter((a) => !amenityLabels(S.amenities).includes(a)).slice(0, 6),
-        yours: amenityLabels(S.amenities).filter((a) => !amenityLabels(twin.amenities).includes(a)).slice(0, 4),
-        other: [["Design", ""], ["Furniture and decor", ""], ["Photos", ""], ["Title and description", ""]] as [string, string][],
-        yourPhoto: S.photos[S.photos.length - 1] || S.photos[0] || "",
-        theirPhoto: twin.photos[0] || "",
-      }
-    : null;
-  const top = C[0];
-  const gaps = top && S ? amenityLabels(top.amenities).filter((a) => !amenityLabels(S.amenities).includes(a)).slice(0, 5) : [];
-  return {
-    doc: {
-      hasListing,
-      actuals: input.actuals ? { revenue: money(input.actuals.revenue) } : null,
-      today: { revenue: range(todayLow, todayHigh), adr: adr ? `${money(adr - 10)} to ${money(adr + 10)}` : "—", occ: occ ? `${Math.max(0, Math.round(occ * 100) - 3)}% to ${Math.min(100, Math.round(occ * 100) + 3)}%` : "—" },
-      tierNum,
-      tierLook: -1,
-      comps: rows,
-      scenarios: [
-        ["Today", range(todayLow, todayHigh), "Where your listing sits now", `${["Below average", "Average", "Mid to upper", "Upper scale"][tierNum]} tier`],
-        ["Upper tier", range(upLow, upHigh), "Cohesive design, pro photos, strong reviews", "Mid to upper tier"],
-        ["Luxury tier", range(luxLow, luxHigh), `Based on the top ${luxury.length} comparable${luxury.length === 1 ? "" : "s"}`, "Top 5 to 10%"],
-      ],
-      bars: [
-        ["Today", Math.round(todayLow / 1000), Math.round(todayHigh / 1000)],
-        ["Upper tier", Math.round(upLow / 1000), Math.round(upHigh / 1000)],
-        ["Luxury tier", Math.round(luxLow / 1000), Math.round(luxHigh / 1000)],
-      ],
-      barMax: Math.max(10, kMax),
-      gap: range(gapLow, gapHigh),
-      twin: twinDoc,
-      page6: { topPhoto: top?.photos[0] || "", topName: top?.name || "", topUrl: top?.url || "", gaps },
-    },
-    twinId: twin?.id ?? null,
-    luxury,
-    subjectRevenue: subjRev,
-    facts: {
-      rank, of: rows.length, percentile: pct, tierNum,
-      aboveYou: C.filter((c) => (c.revenue ?? 0) > subjRev).length,
-      topVsYouPct: top?.revenue && subjRev ? Math.round(((top.revenue - subjRev) / subjRev) * 100) : null,
-      twinMoreRange: twin ? range(((twin.revenue ?? 0) - subjRev) * 0.9, ((twin.revenue ?? 0) - subjRev) * 1.1) : null,
-      sameBuildingCount: C.filter((c) => c.sameBuilding).length,
-    },
-  };
+/** Always a real range: when the values agree, widen by 3 points either side. */
+function pctRange(a: number, b: number): string {
+  let lo = Math.round(Math.min(a, b) * 100), hi = Math.round(Math.max(a, b) * 100);
+  if (hi - lo < 4) { lo = Math.max(0, lo - 3); hi = Math.min(100, hi + 3); }
+  return `${lo}% to ${hi}%`;
+}
+function moneyRange(a: number, b: number, minGap = 10): string {
+  const lo = Math.round(Math.min(a, b)), hi = Math.round(Math.max(a, b, Math.min(a, b) + minGap));
+  return `${money(lo)} to ${money(hi)}`;
 }
 
 /**
- * Address only: a new listing that isn't live yet. Everything comes from the comps; nothing says or implies the owner
- * earns anything today. Page 2: expected range for a home like this. Page 3: comps only (no "you" row) and what they
- * earn, lowest to top. Page 4: Typical setup (average comps), Well set up (mid to upper), MRG setup (top comps).
+ * Page 5 features: only what the data backs up. Titles (the listing names), AirROI amenities, the listing's guest count,
+ * and the AI photo check for professional photos. A row is kept only when at least one of the top 3 has it.
  */
-export function buildNewListingFigures(input: { bedrooms: number; comps: CompPick["kept"] }): Built {
-  const C = input.comps;
+type FeatureDef = { label: string; title?: RegExp; amenity?: RegExp };
+const FEATURES: FeatureDef[] = [
+  { label: "Free parking", title: /parking/i, amenity: /free parking|parking on premises|free street parking/i },
+  { label: "Gym", title: /\bgym\b/i, amenity: /^gym$|\bgym\b|exercise equipment/i },
+  { label: "Hot tub", title: /hot ?tub|jacuzzi/i, amenity: /hot tub/i },
+  { label: "Pool", title: /\bpool\b(?!\s*(table|view))/i, amenity: /^(private |shared |indoor |outdoor |heated )?pool\b(?!\s*(table|view))/i },
+  { label: "Recently renovated", title: /renovat|\breno\b|newly|brand new/i },
+  { label: "Near transit", title: /\bGO\b|subway|station|transit|\bTTC\b|\bLRT\b/ },
+  { label: "Games and entertainment", title: /game|theat(er|re)|arcade|cinema|projector/i, amenity: /game console|pool table|ping pong|arcade|mini golf|table tennis|foosball|theat(er|re) room|movie theat/i },
+  { label: "Dedicated workspace", amenity: /dedicated workspace/i },
+  { label: "Self check-in", amenity: /self check-?in|smart lock|keypad|lockbox/i },
+  { label: "Backyard", title: /backyard|\byard\b|garden/i, amenity: /backyard/i },
+  { label: "BBQ grill", title: /\bbbq\b|barbecue/i, amenity: /bbq grill/i },
+  { label: "Fireplace", title: /fireplace/i, amenity: /fireplace/i },
+  { label: "Water or city view", title: /\b(lake|water|city|skyline|cn tower|ocean|river)\b.*\bviews?\b|\bviews?\b.*\b(lake|water|city|skyline|cn tower)\b/i, amenity: /(lake|water|city|skyline|ocean|beach|bay|river|harbou?r|mountain) view/i },
+  { label: "Balcony or patio", title: /balcony|patio|terrace/i, amenity: /balcony|patio/i },
+  { label: "Crib and high chair", amenity: /crib|high chair/i },
+  { label: "EV charger", title: /\bEV\b/, amenity: /ev charger/i },
+  { label: "Air conditioning", amenity: /air conditioning|central air/i },
+  { label: "In-suite laundry", amenity: /washer/i },
+  { label: "Pets allowed", title: /pet.?friendly|pets? (allowed|welcome)/i, amenity: /pets allowed/i },
+];
+
+export type ProPhotos = { comps: (boolean | null)[]; subject: boolean | null } | null;
+export type SubjectLite = { name: string; amenities: string[]; guests: number | null } | null;
+
+export function featureRows(comps: Listing[], subject: SubjectLite, pro: ProPhotos): R1Feature[] {
+  const top = comps.slice(0, 3);
+  const rows: (R1Feature & { order: number })[] = [];
+  FEATURES.forEach((f, order) => {
+    const hasTitle = (l: { name: string }) => !!f.title && f.title.test(l.name || "");
+    const hasAmen = (l: { amenities: string[] }) => !!f.amenity && (l.amenities || []).some((a) => f.amenity!.test(a));
+    const hits = comps.map((c) => hasTitle(c) || hasAmen(c));
+    const fromTitle = comps.some(hasTitle), fromAmen = comps.some(hasAmen);
+    let you: R1Feature["you"] = "";
+    if (subject) {
+      const yes = hasTitle(subject) || hasAmen(subject);
+      /* "Missing" only when we could have seen it: an amenity-only feature needs the listing's amenities. */
+      you = yes ? "yes" : f.title || subject.amenities.length ? "no" : "";
+    }
+    rows.push({
+      label: f.label, order,
+      source: fromTitle && fromAmen ? "From titles and amenities" : fromTitle ? "From titles" : "From amenities",
+      top3: hits.slice(0, 3).filter(Boolean).length, all: hits.filter(Boolean).length, hits, you,
+      titleHit: comps.slice(0, 1).some(hasTitle),
+    });
+  });
+  /* Sleeps N+: the top home's guest count, when it's above the usual two per bedroom. */
+  const g = top[0]?.guests ?? null;
+  if (g && g >= Math.max(2, (top[0].bedrooms || 1) * 2)) {
+    const hits = comps.map((c) => (c.guests ?? 0) >= g);
+    rows.push({ label: `Sleeps ${g}+`, order: -1, source: "From listing details", top3: hits.slice(0, 3).filter(Boolean).length, all: hits.filter(Boolean).length, hits, you: subject ? (subject.guests != null ? (subject.guests >= g ? "yes" : "no") : "") : "", titleHit: /sleeps/i.test(top[0].name) });
+  }
+  /* Professional photos: the AI photo check of each comp's cover photo. Only when every comp was checked. */
+  if (pro && pro.comps.length === comps.length && pro.comps.every((x) => typeof x === "boolean")) {
+    const hits = pro.comps.map(Boolean);
+    rows.push({ label: "Professional photos", order: 99, source: "From photos", top3: hits.slice(0, 3).filter(Boolean).length, all: hits.filter(Boolean).length, hits, you: subject ? (pro.subject == null ? "" : pro.subject ? "yes" : "no") : "", titleHit: false });
+  }
+  /* What sets the top homes apart first; a feature every home has only fills spare rows (or shows when the owner lacks it). */
+  const byStrength = (a: { top3: number; all: number; order: number }, b: { top3: number; all: number; order: number }) => b.top3 - a.top3 || b.all - a.all || a.order - b.order;
+  const kept = rows.filter((r) => r.top3 > 0);
+  const everyone = (r: { all: number }) => r.all === comps.length;
+  const lead = kept.filter((r) => !everyone(r) || r.you === "no").sort(byStrength).slice(0, 8);
+  const fill = kept.filter((r) => everyone(r) && r.you !== "no").sort(byStrength);
+  return [...lead, ...fill]
+    .slice(0, 10)
+    .sort(byStrength)
+    .map(({ order: _o, ...r }) => r);
+}
+
+/** Seasonality from AirROI's market monthly metrics: average revenue per calendar month, or null when it isn't there. */
+export function seasonFrom(metrics: { date: string; revenue: number | null }[] | null | undefined): number[] | null {
+  if (!Array.isArray(metrics) || !metrics.length) return null;
+  const last = [...metrics].filter((m) => /^\d{4}-\d{2}/.test(m.date || "") && m.revenue != null && m.revenue > 0).sort((a, b) => a.date.localeCompare(b.date)).slice(-12);
+  const sum = Array(12).fill(0), n = Array(12).fill(0);
+  for (const m of last) { const i = Number(m.date.slice(5, 7)) - 1; if (i >= 0 && i < 12) { sum[i] += m.revenue!; n[i]++; } }
+  if (n.filter(Boolean).length < 10) return null;
+  return sum.map((s, i) => (n[i] ? Math.round(s / n[i]) : 0));
+}
+
+export type Built = { doc: Omit<R1Data, "owner" | "address" | "date" | "coverPhoto" | "coverCredit" | "area" | "mapImg" | "proof" | "rendering">; luxury: Listing[]; facts: Record<string, unknown> };
+
+/**
+ * Both versions. Existing listing: today (the owner's actuals, else AirROI's estimate for the listing) against the
+ * scenarios. New listing (address only): no today, nothing implies current earnings. Scenarios: Typical setup (40th to
+ * 60th percentile of the comps), Well set up (the best of the rest), MRG setup = exactly the top comps' range.
+ */
+export function buildDoc(input: {
+  newListing: boolean;
+  subject: (Listing & { fromListing: boolean }) | null;
+  bedrooms: number;
+  comps: CompPick["kept"] | Listing[];
+  rangeKm: number;
+  actuals?: { revenue: number; nights: number | null } | null;
+  season?: number[] | null;
+  pro?: ProPhotos;
+}): Built {
+  const C = input.comps as Listing[];
   const revs = C.map((c) => c.revenue ?? 0).sort((a, b) => a - b);
-  const pctile = (arr: number[], p: number) => (arr.length ? arr[Math.min(arr.length - 1, Math.max(0, Math.round((p / 100) * (arr.length - 1))))] : 0);
   const adrs = C.map((c) => c.adr ?? 0).filter(Boolean).sort((a, b) => a - b);
   const occs = C.map((c) => c.occupancy ?? 0).filter(Boolean).sort((a, b) => a - b);
-  // Expected for a home like this: the middle of the comps (25th to 75th percentile).
-  const expLow = pctile(revs, 25), expHigh = Math.max(pctile(revs, 75), expLow * 1.08);
-  const adrLow = pctile(adrs, 25), adrHigh = pctile(adrs, 75);
-  const occLow = pctile(occs, 25), occHigh = pctile(occs, 75);
-  // Scenarios: typical (40th to 60th), well set up (just below the top), MRG setup (the top comps).
   const luxury = C.slice(0, Math.min(2, C.length));
-  /* The MRG target: exactly what the top comps (Upper scale / Luxury) earn, used on page 4, the gap and page 5. */
+  /* The MRG target: exactly what the top comps (Upper scale / Luxury) earn. Used on pages 2, 6 and 10 and in the gap. */
   const luxLow = Math.min(...luxury.map((c) => c.revenue ?? 0));
   const luxHigh = Math.max(...luxury.map((c) => c.revenue ?? 0));
-  const typLow = pctile(revs, 40), typHigh = Math.max(pctile(revs, 60), typLow * 1.08);
+  const typLow = Math.min(pctile(revs, 40), luxLow), typHigh = Math.min(Math.max(pctile(revs, 60), typLow * 1.08), luxLow);
   const rest = C.filter((c) => !luxury.includes(c)).map((c) => c.revenue ?? 0).sort((a, b) => a - b);
-  const upLow = Math.max(typHigh, pctile(rest, 70));
+  const upLow = Math.min(Math.max(typHigh, pctile(rest, 70)), luxLow);
   const upHigh = Math.min(Math.max(rest[rest.length - 1] ?? upLow, upLow * 1.08), luxLow);
+
+  const S = input.newListing ? null : input.subject;
+  const hasListing = !!S?.fromListing && !!S.revenue;
+  const A = input.newListing ? null : input.actuals ?? null;
+  let today: R1Data["today"] = null;
+  let tierNum = -1;
+  if (!input.newListing) {
+    const subjRev = A?.revenue ?? (hasListing ? S!.revenue! : median(revs));
+    const low = A ? subjRev * 0.95 : subjRev * 0.93, high = A ? subjRev * 1.05 : subjRev * 1.07;
+    let adr = hasListing && S!.adr ? S!.adr : median(adrs);
+    let occ = hasListing && S!.occupancy ? S!.occupancy : median(occs);
+    if (A?.nights) { adr = A.revenue / A.nights; occ = Math.min(1, A.nights / 365); }
+    today = {
+      revenue: range(low, high), low: Math.round(low / 1000), high: Math.round(high / 1000),
+      adr: adr ? moneyRange(adr - 10, adr + 10) : "—", occ: occ ? pctRange(occ - 0.03, occ + 0.03) : "—",
+      adrMid: adr || 0, occMid: occ || 0, fromActuals: !!A,
+    };
+    tierNum = tierOf(percentileOf(subjRev, [...revs, subjRev]));
+  }
+  const gap = today
+    ? range(Math.max(0, luxLow - today.high * 1000), Math.max(luxLow - today.high * 1000 + 1000, luxHigh - today.low * 1000))
+    : range(Math.max(0, luxLow - typHigh), Math.max(luxLow - typHigh + 1000, luxHigh - typLow));
+
   const comps: R1Comp[] = C.map((c) => ({
-    name: c.name, url: c.url, beds: c.bedrooms, revenue: kShort(c.revenue ?? 0), adr: c.adr ? money(c.adr) : "—",
-    occ: c.occupancy ? `${Math.round(c.occupancy * 100)}%` : "—", rating: c.rating ? c.rating.toFixed(2) : "—",
-    tier: luxury.includes(c) ? 3 : Math.min(2, tierOf(percentileOf(c.revenue ?? 0, revs))), photo: c.photos[0] || "",
+    name: c.name, url: c.url, beds: c.bedrooms, revenueK: Math.round((c.revenue ?? 0) / 1000), revenue: kShort(c.revenue ?? 0),
+    adr: c.adr ? money(c.adr) : "—", occ: c.occupancy ? pctOf(c.occupancy) : "—", rating: c.rating ? c.rating.toFixed(2) : "—",
+    photo: c.photos[0] || "", lat: c.lat, lng: c.lng,
   }));
-  const kMax = Math.ceil((luxHigh * 1.05) / 1000);
-  /* Always a real range: when the comps agree, widen by 3 points either side. */
-  const pctRange = (a: number, b: number) => {
-    let lo = Math.round(a * 100), hi = Math.round(Math.max(b, a) * 100);
-    if (hi - lo < 4) { lo = Math.max(0, lo - 3); hi = Math.min(100, hi + 3); }
-    return `${lo}% to ${hi}%`;
-  };
   const top = C[0];
-  const doc = {
-    hasListing: false,
-    newListing: true,
-    earnRange: `${money(revs[0] ?? 0)} to ${money(revs[revs.length - 1] ?? 0)}`,
-    actuals: null,
-    today: {
-      revenue: range(expLow, expHigh),
-      adr: adrs.length ? `${money(adrLow)} to ${money(Math.max(adrHigh, adrLow + 10))}` : "—",
-      occ: occs.length ? pctRange(occLow, occHigh) : "—",
-    },
-    tierNum: -1,
+  const kind = typeClassOf(input.subject?.propertyType || C[0]?.propertyType || "") === "condo" ? "condos" : "homes";
+  const ratings = C.map((c) => c.rating ?? 0).filter(Boolean);
+  const subjLite: SubjectLite = S && hasListing ? { name: S.name, amenities: S.amenities || [], guests: S.guests } : null;
+  const doc: Built["doc"] = {
+    v: 2,
+    newListing: input.newListing,
+    hasListing,
+    beds: input.bedrooms,
+    kind,
+    typeLabel: S?.propertyType ? S.propertyType.replace(/^entire\s+/i, "").toLowerCase() : "",
+    actuals: A ? { revenue: money(A.revenue) } : null,
+    today,
+    tierNum,
     tierLook: -1,
+    pot: range(typLow, luxHigh),
+    scen: [
+      { label: "Typical setup", low: Math.round(typLow / 1000), high: Math.round(typHigh / 1000), range: range(typLow, typHigh), desc: `What an average ${input.bedrooms}-bed ${kind === "condos" ? "condo" : "home"} nearby earns` },
+      { label: "Well set up", low: Math.round(upLow / 1000), high: Math.round(upHigh / 1000), range: range(upLow, upHigh), desc: "Cohesive design, pro photos, strong reviews" },
+      { label: "MRG setup", low: Math.round(luxLow / 1000), high: Math.round(luxHigh / 1000), range: range(luxLow, luxHigh), desc: `Set up like the top ${luxury.length} ${kind}` },
+    ],
+    luxN: luxury.length,
+    gap,
+    market: {
+      count: C.length, rangeKm: input.rangeKm,
+      medRev: money(Math.round(median(revs) / 100) * 100), revRange: `${kShort(revs[0] ?? 0)} to ${kShort(revs[revs.length - 1] ?? 0)}`,
+      medAdr: money(median(adrs)), adrRange: adrs.length ? `${money(adrs[0])} to ${money(adrs[adrs.length - 1])}` : "—",
+      medOcc: occs.length ? pctOf(median(occs)) : "—", occRange: occs.length ? `${pctOf(occs[0])} to ${pctOf(occs[occs.length - 1])}` : "—",
+      adrRangeMid: adrs.length ? moneyRange(pctile(adrs, 25), pctile(adrs, 75)) : "—",
+      occRangeMid: occs.length ? pctRange(pctile(occs, 25), pctile(occs, 75)) : "—",
+      medAdrNum: median(adrs),
+      topRev: top?.revenue ?? 0, topRating: top?.rating ? top.rating.toFixed(2) : "—",
+      bestRating: ratings.length ? Math.max(...ratings).toFixed(2) : "—",
+      lux2Adr: luxury.length && luxury.every((c) => c.adr) ? moneyRange(Math.min(...luxury.map((c) => c.adr!)), Math.max(...luxury.map((c) => c.adr!))) : "—",
+      lux2Occ: luxury.length && luxury.every((c) => c.occupancy) ? pctRange(Math.min(...luxury.map((c) => c.occupancy!)), Math.max(...luxury.map((c) => c.occupancy!))) : "—",
+      lux2OccLow: luxury.length ? Math.min(...luxury.map((c) => c.occupancy ?? 0)) : 0,
+      over: revs.filter((r) => r > median(revs)).length,
+    },
     comps,
-    scenarios: [
-      ["Typical setup", range(typLow, typHigh), "What an average home like this earns", "Average comps"],
-      ["Well set up", range(upLow, upHigh), "Cohesive design, pro photos, strong reviews", "Mid to upper"],
-      ["MRG setup", range(luxLow, luxHigh), `Based on the top ${luxury.length} comparable${luxury.length === 1 ? "" : "s"}`, "Top 5 to 10%"],
-    ] as [string, string, string, string][],
-    bars: [
-      ["Typical setup", Math.round(typLow / 1000), Math.round(typHigh / 1000)],
-      ["Well set up", Math.round(upLow / 1000), Math.round(upHigh / 1000)],
-      ["MRG setup", Math.round(luxLow / 1000), Math.round(luxHigh / 1000)],
-    ] as [string, number, number][],
-    barMax: Math.max(10, kMax),
-    gap: range(Math.max(0, luxLow - typHigh), Math.max(luxLow - typHigh + 1000, luxHigh - typLow)),
-    twin: null,
-    page6: { topPhoto: top?.photos[0] || "", topName: top?.name || "", topUrl: top?.url || "", gaps: [] as string[] },
+    features: featureRows(C, subjLite, input.pro ?? null),
+    season: input.season ?? null,
+    top: top ? { name: top.name, url: top.url, photo: top.photos[0] || "", revenue: kShort(top.revenue ?? 0), rating: top.rating ? top.rating.toFixed(2) : "", occ: top.occupancy ? pctOf(top.occupancy) : "", guests: top.guests ?? null, beds: top.bedrooms } : null,
+    thumbs: C.slice(1).map((c) => c.photos[0]).filter(Boolean).slice(0, 3),
   };
   return {
     doc,
-    twinId: null,
     luxury,
-    subjectRevenue: 0,
-    facts: { newListing: true, of: C.length, lowest: revs[0] ?? 0, top: revs[revs.length - 1] ?? 0 },
+    facts: { newListing: input.newListing, of: C.length, lowest: revs[0] ?? 0, top: revs[revs.length - 1] ?? 0, tierNum },
   };
+}
+
+/** Kept names: a listing link report, and an address-only (new listing) report. */
+export function buildFigures(input: { subject: (Listing & { fromListing: boolean }) | null; bedrooms: number; bathrooms?: number; comps: CompPick["kept"] | Listing[]; actuals: { revenue: number; nights: number | null } | null; rangeKm?: number; season?: number[] | null; pro?: ProPhotos }): Built {
+  return buildDoc({ newListing: false, subject: input.subject, bedrooms: input.bedrooms, comps: input.comps, rangeKm: input.rangeKm ?? 1, actuals: input.actuals, season: input.season, pro: input.pro });
+}
+export function buildNewListingFigures(input: { bedrooms: number; comps: CompPick["kept"] | Listing[]; rangeKm?: number; season?: number[] | null; pro?: ProPhotos }): Built {
+  return buildDoc({ newListing: true, subject: null, bedrooms: input.bedrooms, comps: input.comps, rangeKm: input.rangeKm ?? 1, season: input.season, pro: input.pro });
 }

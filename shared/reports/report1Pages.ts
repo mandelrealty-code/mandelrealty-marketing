@@ -1,75 +1,121 @@
 /**
- * Report 1 (Revenue Potential Report) pages, from the approved mrg-report1-pdf.html. Only data, photos and text change.
- * Used by the review screen (preview) and the server (PDF). Every value is escaped; editable text is marked
- * data-edit + data-k so the review screen saves it by key (page_text), never as HTML.
+ * Report 1 (Revenue Potential Report) pages, from the approved mrg-report1-v2.html: 10 US Letter pages, Existing listing
+ * and New listing (address only). Only data, photos and text change. The design's "If available" tags, "example" labels
+ * and "Illustrative" notes are design notes and never appear here.
+ *
+ * Used by the review screen (preview) and the PDF (the browser prints documentHtml). Every value is escaped; editable
+ * text is marked data-edit + data-k so the review screen saves it by key (page_text), never as HTML. Every design class
+ * is prefixed "r2-" at the end (see prefixClasses), matching the generated CSS in report1Design.ts.
  */
 import { R1_CSS, R1_LOGO } from "./report1Design.js";
 
 export const TIERS = ["Below average", "Average", "Mid to upper", "Upper scale / Luxury"] as const;
-export const TIER_BANDS = ["Bottom 40% by revenue", "40 to 70%", "70 to 90%", "Top 5 to 10%"];
 /** On every page with figures, exactly as in the design. */
 export const DISCLAIMER =
   "Estimates are based on third-party market data and MRG’s analysis and may differ from actual results. Share your last 12 months of booking data and we’ll build a more accurate picture.";
+export const CONTACT = { name: "Mandel Realty Group", phone: "(647) 381-7325", email: "host@mandelrealtygroup.com", web: "mandelrealtygroup.com" };
+/** The real client result on the proof page (their own Airbnb dashboard), by month. */
+export const PROOF_2025 = [0, 0, 1305.62, 1015.59, 1885.68, 0, 5370.4, 5729.5, 5082.8, 2225.18, 2147.29, 2233.72];
+export const PROOF_2026 = [1305.62, 725.56, 4500.8, 2514.24, 3748.08, 8755.22, 10235.44, 12689.92, 7641.37, 7751.55, 4587.5, 5429.96];
+/** The shared real MRG before and after room photos (from the approved design). Set afterIsRendering if the after is ever swapped for a rendering. */
+export const PROOF_ROOMS = { before: "/report1/proof-room-before.jpg", after: "/report1/proof-room-after.jpg", afterIsRendering: false };
 
 export type R1Comp = {
   name: string;
-  url: string; // full https link, "" for the subject
+  url: string;
   beds: number;
-  revenue: string; // "≈ $76k"
+  revenueK: number;
+  revenue: string; // "$149k"
   adr: string;
   occ: string;
   rating: string;
-  tier: number; // index into TIERS
-  photo: string; // image URL or ""
-  you?: boolean;
+  photo: string;
+  lat?: number | null;
+  lng?: number | null;
 };
 
+export type R1Feature = {
+  label: string;
+  source: string; // "From titles", "From amenities", "From titles and amenities", "From listing details", "From photos"
+  top3: number;
+  all: number;
+  hits: boolean[]; // per comp, in comp order
+  you: "yes" | "no" | ""; // existing listing only; "" when we can't tell
+  titleHit: boolean; // the top home says it in its title
+};
+
+export type R1Scenario = { label: string; low: number; high: number; range: string; desc: string };
+
 export type R1Data = {
+  v: 2;
+  newListing: boolean;
+  hasListing: boolean;
   owner: string;
-  title: string;
   address: string;
   date: string;
-  hasListing: boolean;
-  /** Address only: a new listing that isn't live yet. No current revenue, no ranking, no "you" row anywhere. */
-  newListing?: boolean;
-  /** New listing: what similar homes earn, lowest to top ("$31,000 to $76,000"). */
-  earnRange?: string;
+  /** "Richmond Hill"; "" when unknown. */
+  area: string;
+  beds: number;
+  kind: "homes" | "condos";
+  typeLabel: string;
   coverPhoto: string;
   /** "© Google" on a Street View cover; "" otherwise. */
   coverCredit?: string;
-  /** Owner's uploaded 12 months, when present (a real figure, not an estimate). */
   actuals: { revenue: string } | null;
-  today: { revenue: string; adr: string; occ: string };
+  /** Existing listing only. New listing: null (nothing implies current earnings). */
+  today: { revenue: string; low: number; high: number; adr: string; occ: string; adrMid: number; occMid: number; fromActuals: boolean } | null;
   tierNum: number;
   tierLook: number;
-  comps: R1Comp[];
-  scenarios: [string, string, string, string][]; // label, range, line, tier label
-  bars: [string, number, number][]; // label, low $k, high $k
-  barMax: number;
+  /** Typical setup low to MRG setup high. */
+  pot: string;
+  scen: R1Scenario[]; // Typical setup, Well set up, MRG setup (= the top comps' range)
+  luxN: number;
   gap: string;
-  twin: null | {
-    name: string;
-    url: string;
-    rows: [string, string, string][];
-    theirs: string[];
-    yours: string[];
-    other: [string, string][];
-    yourPhoto: string;
-    theirPhoto: string;
+  market: {
+    count: number;
+    rangeKm: number;
+    medRev: string;
+    revRange: string;
+    medAdr: string;
+    adrRange: string;
+    medOcc: string;
+    occRange: string;
+    adrRangeMid: string;
+    occRangeMid: string;
+    medAdrNum: number;
+    topRev: number;
+    topRating: string;
+    bestRating: string;
+    lux2Adr: string;
+    lux2Occ: string;
+    lux2OccLow: number;
+    over: number;
   };
-  page6: { topPhoto: string; topName: string; topUrl: string; gaps: string[]; todayPhoto: string; rendering: string };
+  comps: R1Comp[];
+  features: R1Feature[];
+  /** Average market revenue per calendar month (Jan to Dec) from AirROI; null hides the chart. */
+  season: number[] | null;
+  top: { name: string; url: string; photo: string; revenue: string; rating: string; occ: string; guests: number | null; beds: number } | null;
+  thumbs: string[];
+  /** Google Static Map (stored copy), "" when not available. */
+  mapImg: string;
+  /** A concept rendering of the owner's room, when one exists (not set up yet). */
+  rendering: string;
   proof: {
     beforeLabel: string;
     beforeAmount: string;
     afterLabel: string;
     afterAmount: string;
-    beforeImg: string;
-    afterImg: string;
-    listings: [string, string, string, string][]; // name, rating, reviews, url
+    /** The host's 2025 and 2026 Airbnb dashboard screenshots (shared proof uploads). */
+    chart25: string;
+    chart26: string;
+    roomBefore: string;
+    roomAfter: string;
+    afterIsRendering: boolean;
   };
 };
 
-/** Editable copy, by key. Defaults come from the generator (AI copy) and can be edited on the review screen. */
+/** Editable copy, by key. */
 export type R1Text = Record<string, string>;
 
 const esc = (v: unknown) =>
@@ -79,124 +125,250 @@ const esc = (v: unknown) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 const cssUrl = (u: string) => String(u || "").replace(/["'()\\\s]/g, (c) => encodeURIComponent(c));
+const bg = (u: string) => (u ? ` style="background-image:url('${cssUrl(u)}')"` : "");
 const shortLink = (u: string) => String(u || "").replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+const k = (n: number) => `$${Math.round(n)}k`;
+const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const joinAnd = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+const lower = (s: string) => (/^[A-Z][a-z]/.test(s) && !/^(EV|BBQ)\b/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 
-export function pages(D: R1Data, T: R1Text): string[] {
-  const twin = !!D.twin;
-  const total = twin ? 9 : 8;
-  const n = (page: number) => (twin || page < 5 ? page : page - 1);
-  const ed = (key: string, fallback: string, tag = "span", cls = "") =>
-    `<${tag}${cls ? ` class="${cls}"` : ""} data-edit data-k="${key}">${esc(T[key] ?? fallback)}</${tag}>`;
-  const foot = (page: number, disc: boolean) =>
-    `${disc ? `<p class="rp-disc">${esc(DISCLAIMER)}</p>` : ""}<div class="rp-foot"><span>Mandel Realty Group · Revenue Potential Report</span><span>${n(page)} / ${total}</span></div>`;
-  const head = (kicker: string, key: string, title: string) =>
-    `<div class="rp-top"><img src="${R1_LOGO}" alt="MRG"><span>${esc(kicker)}</span></div>${ed(key, title, "h2", "rp-h")}`;
-  const img = (url: string, label = "", cls = "") =>
-    `<div class="rp-img ${cls}" style="background:#e4e4e0${url ? ` url('${cssUrl(url)}') center/cover no-repeat` : ""}"><span class="rp-ph">${esc(label)}</span></div>`;
-  const P: string[] = [];
-  const nl = !D.hasListing;
-
-  /* The listing's own photo (uploaded first photo, else AirROI's cover photo); none at all: a plain dark cover. */
-  P.push(`<section class="rp-page rp-cover${D.coverPhoto ? "" : " nophoto"}">${D.coverPhoto ? img(D.coverPhoto, "", "cov").replace('</div>', `${D.coverCredit ? `<span class="rp-credit">${esc(D.coverCredit)}</span>` : ""}</div>`) : ""}<div class="rp-cv"><img class="rp-logo" src="${R1_LOGO}" alt="Mandel Realty Group"><span class="rp-kick">Revenue Potential Report</span>${ed("p1.title", nl ? D.address : D.title, "h1")}${nl ? "" : `<p class="rp-addr">${esc(D.address)}</p>`}<div class="rp-rule"></div><p class="rp-for">Prepared for ${esc(D.owner)} by Mandel Realty Group</p><p class="rp-date">${esc(D.date)}</p></div></section>`);
-
-  const statLabel = D.actuals ? "Your last 12 months (your actuals)" : nl ? "Comparable estimate, 12 months" : "Estimated 12-month revenue";
-  const noteDefault = D.actuals
-    ? "These are your real numbers, from the 12 months of booking data you shared."
-    : nl
-      ? "There is no live listing yet, so these are estimates from similar units nearby."
-      : "Estimated from AirROI data for your listing. Send your last 12 months and we’ll use your real numbers.";
-  if (D.newListing) {
-    P.push(`<section class="rp-page">${head("Your property’s potential", "p2.title", "What your property could earn")}
-  <div class="rp-stats">${[["Expected 12-month revenue", D.today.revenue], ["Nightly rate", D.today.adr], ["Occupancy", D.today.occ]].map(([l, v]) => `<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join("")}</div>
-  ${ed("p2.note", "There is no live listing yet. These ranges are for a home like this, from similar homes nearby with the same number of bedrooms that are booking today.", "p", "rp-note")}
-  ${foot(2, true)}</section>`);
-  } else {
-  P.push(`<section class="rp-page">${head("Your property today", "p2.title", "Where your place stands today")}
-  <div class="rp-stats">${[[statLabel, D.actuals ? D.actuals.revenue : D.today.revenue], ["Average nightly rate", D.today.adr], ["Occupancy", D.today.occ]].map(([l, v]) => `<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join("")}</div>
-  ${ed("p2.note", noteDefault, "p", "rp-note")}
-  <h3 class="rp-h3">Your tier among nearby comparables</h3>
-  <div class="rp-ladder">${TIERS.slice().reverse().map((t, ri) => { const i = 3 - ri; return `<div class="rp-rung ${i === 3 ? "top" : ""}"><span class="rp-tn">${t}</span><span class="rp-tw">${TIER_BANDS[i]}</span><span class="rp-mk">${D.tierNum === i ? '<i class="n">By numbers</i>' : ""}${D.tierLook === i ? '<i class="l">By look</i>' : ""}</span></div>`; }).join("")}</div>
-  <div class="rp-two"><div><b>By numbers</b>${ed("p2.byNumbers", "", "p")}</div><div><b>By look</b>${ed("p2.byLook", "", "p")}</div></div>
-  ${foot(2, true)}</section>`);
-  }
-
-  P.push(`<section class="rp-page">${head("Your market and comparables", "p3.title", "Comparable listings nearby")}
-  ${ed("p3.note", "Active in the last 12 months, 10+ reviews, same bedroom count, similar guests and bathrooms. Ranked by 12-month revenue.", "p", "rp-note")}
-  <table class="rp-tbl"><thead><tr><th>Listing</th><th>Beds</th><th>Revenue</th><th>ADR</th><th>Occ.</th><th>Rating</th><th>Tier</th></tr></thead><tbody>
-  ${D.comps.map((c) => `<tr class="${c.you ? "you" : ""}"><td><span class="rp-cm"><i style="background:#e4e4e0${c.photo ? ` url('${cssUrl(c.photo)}') center/cover` : ""}"></i><span><b>${esc(c.name)}</b>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(shortLink(c.url))}</a>` : "<em>This report</em>"}</span></span></td><td>${esc(c.beds)}</td><td>${esc(c.revenue)}</td><td>${esc(c.adr)}</td><td>${esc(c.occ)}</td><td>${esc(c.rating)}</td><td><span class="rp-tier t${c.tier}">${TIERS[c.tier]}</span></td></tr>`).join("")}</tbody></table>
-  ${D.newListing
-    ? `<div class="rp-rank"><b>What similar homes earn:</b> ${ed("p3.earn", `${D.earnRange || ""} a year, from the lowest to the top of these listings.`)}</div>`
-    : `<div class="rp-rank"><b>Where you rank:</b> ${ed("p3.rank", "")}</div>`}${foot(3, true)}</section>`);
-
-  P.push(`<section class="rp-page">${D.newListing
-    ? `${head("Your revenue potential", "p4.title", `Set up right, homes like yours earn about ${D.scenarios[2] ? D.scenarios[2][1] : ""} a year`)}
-  ${ed("p4.note", "Three ways to launch, for the first 12 months. The MRG setup uses what the top comparable homes earn today.", "p", "rp-note")}`
-    : `${head("Your revenue potential", "p4.title", `You’re leaving about ${D.gap} per year on the table`)}
-  ${ed("p4.note", "Three scenarios for the next 12 months. The luxury scenario uses what the top comparables earn today.", "p", "rp-note")}`}
-  <div class="rp-scen">${D.scenarios.map((s, i) => `<div class="rp-sc ${i === 2 ? "lux" : ""}"><span class="rp-sk">${esc(s[0])}</span><b>${esc(s[1])}</b><small>per year</small><p>${esc(s[2])}</p><span class="rp-st">${esc(s[3])}</span></div>`).join("")}</div>
-  <div class="rp-bars">${D.bars.map(([l, a, b]) => `<div class="rp-bar"><span>${esc(l)}</span><span class="rp-tr"><i style="left:${(a / D.barMax) * 100}%;width:${((b - a) / D.barMax) * 100}%"></i></span><span>$${a}k to $${b}k</span></div>`).join("")}</div>
-  ${D.newListing
-    ? `<div class="rp-gap"><span>What setup is worth</span><b>${esc(D.gap)}</b>${ed("p4.gap", "The difference between a typical setup and an MRG setup for a home like this, a range and not a promise.", "p")}</div>`
-    : `<div class="rp-gap"><span>The yearly gap</span><b>${esc(D.gap)}</b>${ed("p4.gap", "That’s the difference between where your place earns today and what the top listings next to you earn, a range and not a promise.", "p")}</div>`}${foot(4, true)}</section>`);
-
-  if (D.twin) {
-    const W = D.twin;
-    P.push(`<section class="rp-page">${head("Same unit, different results", "p5.title", `Why ${W.name} earns more`)}
-  ${ed("p5.lead", "", "p", "rp-lead")}
-  <table class="rp-tbl tw"><thead><tr><th></th><th>Your place</th><th>${esc(W.name)}</th></tr></thead><tbody>${W.rows.map((r) => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td><b>${esc(r[2])}</b></td></tr>`).join("")}</tbody></table>
-  <div class="rp-two"><div><b>They have, you don’t</b><ul>${W.theirs.map((x) => `<li>${esc(x)}</li>`).join("") || "<li>Nothing stands out</li>"}</ul></div><div><b>You have, they don’t</b><ul>${W.yours.map((x) => `<li>${esc(x)}</li>`).join("") || "<li>Nothing stands out</li>"}</ul></div></div>
-  <dl class="rp-dl">${W.other.map(([k, v], i) => `<div><dt>${esc(k)}</dt>${ed(`p5.other${i}`, v, "dd")}</div>`).join("")}</dl>
-  <div class="rp-pair"><figure>${img(W.yourPhoto, "Your listing")}<figcaption>Your weakest photo</figcaption></figure><figure>${img(W.theirPhoto, W.name)}<figcaption>Top listing · <a href="${esc(W.url)}">${esc(shortLink(W.url))}</a></figcaption></figure></div>
-  ${ed("p5.caption", "", "p", "rp-cap")}${foot(5, true)}</section>`);
-  }
-
-  const R = D.page6;
-  P.push(`<section class="rp-page">${head("Your unit, the MRG version", "p6.title", R.rendering ? "Your living room, redesigned" : "What the top listing does differently")}
-  <div class="rp-rend">${img(R.rendering || R.topPhoto, "", "big")}${R.rendering ? '<span class="rp-lbl">Concept rendering – for illustration</span>' : `<span class="rp-lbl">${esc(R.topName)}</span>`}</div>
-  ${ed("p6.lead", R.rendering ? "This is what we can create from your unit, built to compete with or outperform the top listing above." : D.newListing ? "This is the top home near you, and what makes it earn more." : "This is the top listing near you. Here’s what it does that yours doesn’t yet.", "p", "rp-lead")}
-  ${D.scenarios[2] ? `<div class="rp-rank"><b>MRG target:</b> ${esc(D.scenarios[2][1])} a year, the range the top ${D.newListing ? "homes" : "listings"} nearby are earning (Upper scale / Luxury).</div>` : ""}
-  <div class="rp-two"><div><b>Same as today</b><p>Walls, windows and layout stay exactly as they are. No construction.</p></div><div><b>What changes</b>${R.gaps.length ? `<ul>${R.gaps.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>` : ""}${ed("p6.changes", "", "p")}</div></div>
-  ${D.newListing && !R.todayPhoto
-    ? (R.topUrl && !R.rendering ? `<p class="rp-cap">Top listing: <a href="${esc(R.topUrl)}">${esc(shortLink(R.topUrl))}</a></p>` : "")
-    : `<div class="rp-small">${img(R.todayPhoto)}<span>${D.newListing ? "Your place, from your photos" : "Today, from your photos"}${R.topUrl && !R.rendering ? ` · Top listing: <a href="${esc(R.topUrl)}">${esc(shortLink(R.topUrl))}</a>` : ""}</span></div>`}${foot(6, false)}</section>`);
-
-  P.push(`<section class="rp-page">${head("Why MRG", "p7.title", "The only manager that invests in your property")}
-  <div class="rp-inv"><b>Up to $5,000 invested in your property</b><p>When you sign a 24-month management agreement (eligible properties), MRG invests up to $5,000 in furniture, decor and amenities. Complete the 24 months and the furniture transfers to you free. Certain exceptions may apply.</p><small>If your property doesn’t qualify, MRG may offer a smaller amount or adjusted terms at its discretion. We’ll always try to make something work.</small></div>
-  <div class="rp-grid">${[["Renovation and financing", "Contractors and experience for bigger upgrades. Financing through MRG and/or its partners for owners who qualify."], ["Upgrade in stages, or all at once", "See results from the first stage before you spend more, or do everything in one go."], ["Professional management", "10+ years of experience, professional photography, a digital guidebook, cleaning standards, dynamic pricing, and constant data tracking and testing."], ["A partnership, not a service", "We’re selective and only take properties we can grow. No other management company invests in your property like this."]].map(([h, p], i) => `<div><b>${esc(h)}</b>${ed(`p7.grid${i}`, p, "p")}</div>`).join("")}</div>${foot(7, true)}</section>`);
-
-  const Q = D.proof;
-  const num = (s: string) => Number(String(s).replace(/[^0-9.]/g, "")) || 0;
-  const bw = num(Q.afterAmount) ? Math.min(100, (num(Q.beforeAmount) / num(Q.afterAmount)) * 100) : 0;
-  const shot = (url: string, label: string) =>
-    url ? `<div class="rp-img" style="background:#fff url('${cssUrl(url)}') center/contain no-repeat;aspect-ratio:16/9"></div>` : `<div class="rp-shot">${esc(label)}</div>`;
-  P.push(`<section class="rp-page">${head("Proof", "p8.title", "8 months with MRG more than doubled the host’s entire 2025. Same unit, same platform.")}
-  <div class="rp-proof"><div><span>${esc(Q.beforeLabel)}</span><b>${esc(Q.beforeAmount)}</b></div><div class="g"><span>${esc(Q.afterLabel)}</span><b>${esc(Q.afterAmount)}</b></div></div>
-  <div class="rp-pbar"><div><span>2025 · 12 months</span><i style="width:${bw}%"></i></div><div><span>2026 · 8 months</span><i class="g" style="width:100%"></i></div></div>
-  <div class="rp-pair"><figure>${shot(Q.beforeImg, "Before: host dashboard")}</figure><figure>${shot(Q.afterImg, "After: host dashboard")}</figure></div>
-  <p class="rp-cap">Real client result, pulled from their own Airbnb dashboard. Results vary by unit and market.</p>
-  ${Q.listings.length ? `<h3 class="rp-h3">MRG listings that are Guest Favourites today</h3>
-  <div class="rp-gf">${Q.listings.map(([nm, r, c, u]) => `<a href="${esc(u || "https://mandelrealtygroup.com")}" target="_blank" rel="noopener"><b>${esc(nm)}</b><span>★ ${esc(r)} · ${esc(c)} reviews · Guest Favourite</span><em>View listing →</em></a>`).join("")}</div>` : ""}
-  ${foot(8, true)}</section>`);
-
-  P.push(`<section class="rp-page">${head("Next steps", "p9.title", "From here to relaunch")}
-  <ol class="rp-steps">${[["Sign", "Choose your plan and sign your management agreement."], ["On-site assessment", "We visit, check every room and draw your floor plan."], ["Your custom upgrade plan", "MRG builds the plan room by room, with your budget in mind."], ["Relaunch", "New design, new photos, new listing, and pricing that keeps learning."]].map(([h, p], i) => `<li><span>${i + 1}</span><div><b>${esc(h)}</b><p>${esc(p)}</p></div></li>`).join("")}</ol>
-  <div class="rp-cta"><b>Ready to start? Reply to us and we'll send your agreement.</b></div>
-  <div class="rp-contact" style="grid-template-columns:1fr"><div><span>Contact</span><b>Mandel Realty Group</b><p>Phone: (647) 381-7325</p><p>Email: host@mandelrealtygroup.com</p><p>Website: mandelrealtygroup.com</p></div></div>${foot(9, false)}</section>`);
-  return P;
+/** Prefix every class token with "r2-" (the generated CSS is prefixed the same way). Escaped text can't contain `class="`. */
+function prefixClasses(html: string): string {
+  return html.replace(/class="([^"]*)"/g, (_m, c: string) => `class="${c.split(/\s+/).filter(Boolean).map((x) => `r2-${x}`).join(" ")}"`);
 }
 
-/** Extra CSS on top of the design: drop the design's sample-only marks. */
+/** Whether page 5 (features) is merged into page 4: fewer than 4 rows we can back up. */
+export const featuresMerged = (D: R1Data) => (D.features || []).length < 4;
+
+export function pageNames(D: R1Data): string[] {
+  const all = ["Cover", "At a glance", "Your market", "Top homes near you", "What top homes have", "Revenue potential", "Your home, the MRG version", "Why MRG", "Proof", "Next steps"];
+  return featuresMerged(D) ? all.filter((n) => n !== "What top homes have") : all;
+}
+
+export function pages(D: R1Data, T: R1Text): string[] {
+  const ex = !D.newListing;
+  const merged = featuresMerged(D);
+  const total = merged ? 9 : 10;
+  let n = 1; // the cover carries no page number; page 2 is "2 / 10"
+  const ed = (key: string, fallback: string, tag = "span", cls = "") =>
+    `<${tag}${cls ? ` class="${cls}"` : ""} data-edit data-k="${key}">${esc(T[key] ?? fallback)}</${tag}>`;
+  const ptop = (t: string) => `<div class="top"><img src="${R1_LOGO}" alt="MRG"><span>${esc(t)}</span><b>${++n} / ${total}</b></div>`;
+  const foot = () => `<p class="disc">${esc(DISCLAIMER)}</p><div class="foot"><span>Mandel Realty Group · Revenue Potential Report · ${esc(D.address)}</span><span>${CONTACT.web}</span></div>`;
+  const chk = `<svg viewBox="0 0 24 24" class="ck"><path d="m5 12 5 5 9-10"/></svg>`;
+  const xx = `<svg viewBox="0 0 24 24" class="ck x"><path d="M7 7l10 10M17 7 7 17"/></svg>`;
+  const Mk = D.market;
+  const near = D.area ? `near ${D.area}` : "near you";
+  const kindOne = D.kind === "condos" ? "condo" : "home";
+  const homes = `${D.beds}-bed ${D.kind}`;
+  const [typ, , mrg] = D.scen;
+  const C = D.comps;
+  const P: string[] = [];
+
+  /* 1 cover: listing photo, uploaded photo or Street View ("© Google"); plain dark with none. */
+  P.push(`<section class="pg cover">${D.coverPhoto ? `<div class="cimg"${bg(D.coverPhoto)}>${D.coverCredit ? `<span class="phl">${esc(D.coverCredit)}</span>` : ""}</div><div class="cgrad"></div>` : ""}
+ <div class="cbody"${D.coverPhoto ? "" : ' style="top:30%"'}><img class="clogo" src="${R1_LOGO}" alt="Mandel Realty Group"><span class="kick">Revenue Potential Report · ${ex ? "Existing listing" : "New listing"}</span>
+ <h1>Homes like yours earn <em>${esc(D.pot)}</em> a year ${esc(near)}.</h1><p class="caddr">${esc([D.address, `${D.beds} bedrooms`, D.typeLabel].filter(Boolean).join(" · "))}</p>
+ <div class="cstats"><div><b>${Mk.count}</b><span>active ${esc(homes)} nearby</span></div><div><b>${esc(Mk.medAdr)}</b><span>median nightly rate</span></div><div><b>${esc(k(Mk.topRev / 1000))}</b><span>top earner nearby</span></div><div><b>${esc(Mk.bestRating)}</b><span>top-rated nearby</span></div></div>
+ <p class="cfor">Prepared for ${esc(D.owner || "the owner")} by Mandel Realty Group · ${esc(D.date)}</p></div><p class="disc light">${esc(DISCLAIMER)}</p></section>`);
+
+  /* 2 at a glance */
+  /* What the top homes lead with: features most of the top 3 have that not every home has. */
+  const strong = D.features.filter((f) => f.top3 >= 2);
+  const leaders = [...strong.filter((f) => f.all < C.length), ...strong.filter((f) => f.all >= C.length)].slice(0, 4).map((f) => lower(f.label));
+  const leadLine = leaders.length ? `They lead with ${joinAnd(leaders)}.` : "Their design, photos and listing do the work.";
+  const t = D.today;
+  const take: [string, string][] = ex && t
+    ? [
+        t.occMid && Mk.lux2OccLow && t.occMid < Mk.lux2OccLow - 0.05 && t.adrMid >= Mk.medAdrNum * 0.9
+          ? ["You’re priced in the right band, but you sell fewer nights.", `Your ${t.fromActuals ? "" : "estimated "}occupancy is ${t.occ}. The top two ${D.kind} fill ${Mk.lux2Occ} of nights.`]
+          : t.adrMid && t.adrMid < Mk.medAdrNum * 0.9
+            ? ["Your nightly rate sits below the homes that earn most.", `You charge about ${t.adr} a night. The top two ${D.kind} charge ${Mk.lux2Adr}.`]
+            : ["You’re close on price and nights. Setup is the difference.", `Yours: ${t.occ} of nights at ${t.adr}. The top two ${D.kind}: ${Mk.lux2Occ} at ${Mk.lux2Adr}.`],
+        ["The top earners win on setup, not size.", `Same bedroom count. ${leadLine}`],
+        [`The gap is worth ${D.gap} a year.`, `That’s the difference between your ${t.fromActuals ? "own numbers" : "estimate"} today and what the top ${D.kind} nearby earn.`],
+      ]
+    : [
+        [`Demand is real: ${Mk.count} active ${homes} nearby.`, `${Mk.over >= Mk.count / 2 - 0.5 ? "Half" : `${Mk.over}`} of them earn more than ${Mk.medRev} a year at a median nightly rate of ${Mk.medAdr}.`],
+        ["Launch setup decides where you land.", `The top two ${D.kind} ${leaders.length ? `lead with ${joinAnd(leaders)}` : "win on design, photos and the listing"}.`],
+        ["Set up right from day one.", `${D.kind === "condos" ? "Condos" : "Homes"} like yours that launch well earn ${mrg.range} a year.`],
+      ];
+  const kpis: [string, string, string][] = ex && t
+    ? [["Nightly rate", t.adr, `top ${D.kind} ${Mk.lux2Adr}`], ["Occupancy", t.occ, `top ${D.kind} ${Mk.lux2Occ}`], ["Active comps", String(Mk.count), `${D.beds}-bed, within ${Mk.rangeKm} km`], ["Top earner nearby", k(Mk.topRev / 1000), `${Mk.topRating} rating`]]
+    : [["Nightly rate", Mk.adrRangeMid, `across active ${D.kind}`], ["Occupancy", Mk.occRangeMid, `across active ${D.kind}`], ["Active comps", String(Mk.count), `${D.beds}-bed, within ${Mk.rangeKm} km`], ["Top earner nearby", k(Mk.topRev / 1000), `${Mk.topRating} rating`]];
+  const strip = () => {
+    const vals = [...C.map((c) => c.revenueK), ...(t ? [t.low, t.high] : []), typ.low, mrg.high];
+    const lo = Math.max(0, Math.floor((Math.min(...vals) - 10) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 10) / 10) * 10;
+    const px = (v: number) => (((v - lo) / (hi - lo)) * 100).toFixed(1);
+    return `<div class="strip"><div class="sline"></div><div class="band" style="left:${px(typ.low)}%;width:${(Number(px(mrg.high)) - Number(px(typ.low))).toFixed(1)}%"></div>
+ ${C.map((c, i) => `<span class="dot ${i < D.luxN ? "g" : ""}" style="left:${px(c.revenueK)}%"><i>${esc(c.revenue)}</i></span>`).join("")}
+ ${t ? `<span class="you" style="left:${px(t.low)}%;width:${(Number(px(t.high)) - Number(px(t.low))).toFixed(1)}%"><i>You today</i></span>` : ""}
+ <div class="axis"><span>${k(lo)}</span><span>${k(Math.round((lo + hi) / 20) * 10)}</span><span>${k(hi)}</span></div></div>`;
+  };
+  P.push(`<section class="pg">${ptop("At a glance")}${ed("p2.h", ex ? "Where you are vs where you could be" : "What your home could earn", "h2")}
+ ${ex && t
+    ? `<div class="vs"><div class="vsc"><span>${t.fromActuals ? "Today · your last 12 months" : "Today · AirROI estimate for your listing"}</span><b>${esc(t.revenue)}</b><small>per year</small></div><div class="arr">→</div><div class="vsc gd"><span>Set up like the top ${D.kind}</span><b>${esc(mrg.range)}</b><small>per year</small></div></div><div class="gapbar"><span>Your yearly gap</span><b>${esc(D.gap)}</b></div>`
+    : `<div class="hero"><span>${D.kind === "condos" ? "Condos" : "Homes"} like yours earn</span><b>${esc(D.pot)}</b><small>a year ${esc(near)}</small></div>`}
+ <div class="kpis">${kpis.map(([l, v, s]) => `<div><span>${esc(l)}</span><b>${esc(v)}</b><small>${esc(s)}</small></div>`).join("")}</div>
+ <h3>Where ${D.kind} like yours land</h3>${strip()}
+ <h3>Three takeaways</h3><ol class="take grow">${take.map(([h, p], i) => `<li><span>${i + 1}</span><div>${ed(`p2.t${i + 1}h`, h, "b")}${ed(`p2.t${i + 1}p`, p, "p")}</div></li>`).join("")}</ol>${foot()}</section>`);
+
+  /* 3 market: Google Static Map; seasonality only from AirROI monthly data (hidden when there is none). */
+  const S = D.season;
+  const season = () => {
+    const mx = Math.max(...S!) || 1;
+    const peak = [...S!].map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 4).map((x) => x[1]);
+    return `<div class="season"${D.mapImg ? "" : ' style="height:540px"'}>${S!.map((v, i) => `<div><i style="height:${((v / mx) * 100).toFixed(1)}%;${peak.includes(i) ? "background:#c4a35a" : ""}"></i><span>${M[i][0]}</span></div>`).join("")}</div>
+ <p class="sm">Gold marks the four busiest months. Monthly market revenue for ${esc(homes)} from AirROI, last 12 months.</p>`;
+  };
+  const meds: [string, string, string][] = [
+    ["Median yearly revenue", Mk.medRev, `range ${Mk.revRange}`],
+    ["Median nightly rate", Mk.medAdr, `range ${Mk.adrRange}`],
+    ["Median occupancy", Mk.medOcc, `range ${Mk.occRange}`],
+    ...(S ? [] : [["Top earner nearby", k(Mk.topRev / 1000), `★ ${Mk.topRating} rating`] as [string, string, string]]),
+  ];
+  const compared = `<h3>What we compared</h3><ul class="dl">${[`Same bedroom count: ${D.beds}`, `${D.kind === "condos" ? "Condos and apartments" : "Houses"}, similar guest counts`, `Within ${Mk.rangeKm} km`, "Active in the last 12 months", "10+ reviews each", "Ranked by 12-month revenue"].map((x) => `<li>${chk}${esc(x)}</li>`).join("")}</ul>`;
+  P.push(`<section class="pg">${ptop("Your market")}${ed("p3.h", `${Mk.count} active ${homes} around ${D.area || "you"}`, "h2")}
+ ${D.mapImg ? `<div class="mapw grow"><img class="map" src="${esc(D.mapImg)}" alt="Map of the ${Mk.count} comparable ${esc(D.kind)} and the address"><span class="phl dk">Gold pin: the address · numbers: rank by revenue</span></div>` : ""}
+ <div class="meds"${S ? "" : ' style="grid-template-columns:repeat(4,1fr)"'}>${meds.map(([l, v, s]) => `<div><span>${esc(l)}</span><b>${esc(v)}</b><small>${esc(s)}</small></div>`).join("")}</div>
+ ${S ? `<div class="two${D.mapImg ? "" : " grow"}"><div><h3>Seasonality</h3>${season()}</div><div>${compared}</div></div>` : `<div class="${D.mapImg ? "" : "grow"}">${compared}</div>`}${foot()}</section>`);
+
+  /* 4 top homes (with the features list folded in when there are fewer than 4 rows we can back up) */
+  const F = D.features;
+  P.push(`<section class="pg">${ptop("Top homes near you")}${ed("p4.h", `The ${["", "one", "two", "three"][Math.min(3, C.length)]} ${D.kind} setting the bar`, "h2")}
+ <div class="cards">${C.slice(0, 3).map((c, i) => `<a class="card" href="${esc(c.url)}"><div class="cph"${bg(c.photo)}><span class="rk">${i + 1}</span></div><div class="cb"><b>${esc(c.name)}</b><div class="cs"><span><em>${esc(c.revenue)}</em>a year</span><span><em>${esc(c.adr)}</em>a night</span><span><em>${esc(c.occ)}</em>booked</span><span><em>★ ${esc(c.rating)}</em>rating</span></div><small>${esc(shortLink(c.url))}</small></div></a>`).join("")}</div>
+ ${C.length > 3 ? `<table class="tb${merged ? "" : " grow"}"><thead><tr><th>#</th><th>Home</th><th>Beds</th><th>Revenue</th><th>Nightly</th><th>Occ.</th><th>Rating</th></tr></thead><tbody>${C.slice(3).map((c, i) => `<tr><td>${i + 4}</td><td><span class="tw"><i${bg(c.photo)}></i><span><b>${esc(c.name)}</b><a href="${esc(c.url)}">${esc(shortLink(c.url))}</a></span></span></td><td>${c.beds}</td><td>${esc(c.revenue)}</td><td>${esc(c.adr)}</td><td>${esc(c.occ)}</td><td>${esc(c.rating)}</td></tr>`).join("")}</tbody></table>` : ""}
+ ${merged && F.length ? `<h3>What the top ${D.kind} have in common</h3><ul class="dl grow">${F.map((f) => `<li>${chk}${esc(f.label)}: ${f.top3} of the top 3 <span class="src">${esc(f.source)}</span></li>`).join("")}</ul>` : ""}${foot()}</section>`);
+
+  /* 5 features: only rows we can back up; "N must-haves" counts the rows shown. */
+  if (!merged) {
+    const missing = F.filter((f) => f.you === "no");
+    const known = F.filter((f) => f.you !== "");
+    const must = F.filter((f) => f.top3 >= 2);
+    const sumB = ex ? `${missing.length} of ${known.length} missing.` : `${must.length} must-have${must.length === 1 ? "" : "s"}.`;
+    const sumP = ex
+      ? missing.length ? `The biggest gaps: ${joinAnd(missing.slice(0, 3).map((f) => lower(f.label)))}.` : "You match the top homes on every feature listed here."
+      : "MRG’s investment of up to $5,000 goes toward the furniture, decor and amenities on this list.";
+    P.push(`<section class="pg">${ptop(ex ? "What top earners have" : "What to have at launch")}${ed("p5.h", ex ? `What the top ${D.kind} have, and what you have` : `What the top ${D.kind} have in common`, "h2")}
+ ${ed("p5.intro", ex ? "Where you match the top 3 is ticked. Every cross is a reason a guest picks them over you." : "Launch with these and your listing competes with the top 3 from day one.", "p", "lead")}
+ <table class="ft grow"><thead><tr><th>Feature</th><th>Top 3 ${esc(D.kind)}</th><th>All ${C.length} ${esc(D.kind)}</th><th>${ex ? "Your listing" : "At launch"}</th></tr></thead><tbody>${F.map((f) => `<tr><td><b>${esc(f.label)}</b><span class="src">${esc(f.source)}</span></td><td><span class="pips">${[0, 1, 2].map((j) => `<i class="${j < f.top3 ? "on" : ""}"></i>`).join("")}</span>${f.top3} of 3</td><td>${f.all}/${C.length}</td><td>${ex ? (f.you === "yes" ? `<span class="yes">${chk}Yes</span>` : f.you === "no" ? `<span class="no">${xx}Missing</span>` : "—") : f.top3 >= 2 ? '<span class="must">Must have</span>' : '<span class="nice">Nice to have</span>'}</td></tr>`).join("")}</tbody></table>
+ <div class="sum2"><b>${esc(sumB)}</b> ${ed("p5.sum", sumP)}</div>${foot()}</section>`);
+  }
+
+  /* 6 potential: the MRG setup is exactly the top comps' range. */
+  const maxK = Math.max(mrg.high, t ? t.high : 0);
+  const step = Math.max(10, Math.ceil(maxK / 4 / 10) * 10);
+  const axMax = step * 4;
+  const px6 = (v: number) => ((v / axMax) * 100).toFixed(1);
+  const bar = (cls: string, name: string, sub: string, a: number, b: number) =>
+    `<div class="crow ${cls}"><span>${esc(name)}<small>${esc(sub)}</small></span><div class="trk"><i style="left:${px6(a)}%;width:${Math.max(0.8, Number(px6(b)) - Number(px6(a))).toFixed(1)}%"></i></div><b>${k(a)} to ${k(b)}</b></div>`;
+  P.push(`<section class="pg">${ptop("Your revenue potential")}${ed("p6.h", ex ? `You’re leaving about ${D.gap} a year on the table` : `Set up right, ${D.kind} like yours earn about ${mrg.range} a year`, "h2")}
+ <div class="chart grow">${t ? bar("cur", "Your listing today", t.fromActuals ? "Your own booking data" : "AirROI estimate", t.low, t.high) : ""}${D.scen.map((s, i) => bar(i === 2 ? "gold" : "", s.label, s.desc, s.low, s.high)).join("")}
+ <div class="crow ax"><span></span><div class="trk0">${[0, 1, 2, 3, 4].map((i) => `<em style="left:${i * 25}%">${k(i * step)}</em>`).join("")}</div><b></b></div></div>
+ <div class="scen">${D.scen.map((s, i) => `<div class="${i === 2 ? "dk" : ""}"><span>${esc(s.label)}</span><b>${esc(s.range)}</b><small>per year</small><p>${esc(s.desc)}</p></div>`).join("")}</div>
+ ${ex
+    ? `<div class="gap"><span>The yearly gap</span><b>${esc(D.gap)}</b><p>Your ${t?.fromActuals ? "numbers" : "estimate"} today against the MRG setup range. A range, not a promise.</p></div>`
+    : `<div class="gap"><span>Your starting point</span><b>No guest history yet</b><p>New listings take 2 to 4 months to build reviews. Launching with the top ${D.kind}’ setup is the fastest way into this range.</p></div>`}
+ <div class="diff">${[["Typical setup", "Basic furniture, phone photos, set prices", "A clean, generic home that blends in with the other listings"], ["Well set up", "One design look, pro photos, strong reviews", "Gets picked over average homes, books more weekends"], ["MRG setup", "Top-home design, pro photos, daily pricing", `Matches the top ${D.luxN} ${D.kind} on what guests pay for`]].map(([h, a, b]) => `<div><b>${esc(h)}</b><p>${esc(a)}</p><small>${esc(b)}</small></div>`).join("")}</div>
+ <p class="sm">How we got these numbers: ${Mk.count} active ${esc(homes)} from AirROI, ranked by 12-month revenue. The MRG setup range uses the top ${D.luxN} ${esc(D.kind)}.</p>${foot()}</section>`);
+
+  /* 7 MRG version: a labelled concept rendering when there is one, else the top home nearby. */
+  const top = D.top;
+  /* The top home's rarest features first (what sets it apart), from titles and amenities. */
+  const topFeats = top ? D.features.filter((f) => f.hits[0] && f.label !== "Professional photos" && !/^Sleeps/.test(f.label)).sort((a, b) => Number(b.titleHit) - Number(a.titleHit) || a.all - b.all).slice(0, 2) : [];
+  const wins = top
+    ? [
+        `Earns about ${top.revenue} a year, the highest of the ${C.length}`,
+        top.rating && top.occ ? `★ ${top.rating} rating with ${top.occ} of nights booked` : "",
+        top.guests ? `Sleeps ${top.guests} across ${top.beds} bedrooms` : "",
+        topFeats.length ? `${joinAnd(topFeats.map((f, i) => (i ? lower(f.label) : f.label)))}${topFeats.every((f) => f.titleHit) ? ", right in the title" : ""}` : "",
+        D.features.find((f) => f.label === "Professional photos")?.hits[0] ? "Professional photos" : "",
+      ].filter(Boolean)
+    : [];
+  const ours = ["Furnish and style every room to one look", top?.guests && top.guests > D.beds * 2 ? `Set up to sleep ${top.guests} where the layout allows` : "", "Lead the title with what guests search for", "Professional photos and a new listing", "Pricing that adjusts every day"].filter(Boolean);
+  P.push(`<section class="pg">${ptop("Your home, the MRG version")}${ed("p7.h", `The setup we’d build for your ${kindOne}`, "h2")}
+ <div class="big grow"${bg(D.rendering || top?.photo || "")}><span class="lbl">${D.rendering ? "Concept rendering – for illustration" : `Top ${kindOne} nearby · ${esc(top?.name || "")}`}</span></div>
+ <div class="two"><div><h3>What makes it win</h3><ul class="dl">${wins.map((x) => `<li>${chk}${esc(x)}</li>`).join("")}</ul></div>
+ <div><h3>What we’d do for yours</h3><ul class="dl">${ours.map((x) => `<li>${chk}${esc(x)}</li>`).join("")}</ul></div></div>
+ ${D.thumbs.length ? `<div class="thumbs">${D.thumbs.map((u) => `<div${bg(u)}></div>`).join("")}</div>` : ""}${foot()}</section>`);
+
+  /* 8 why MRG */
+  P.push(`<section class="pg">${ptop("Why MRG")}<h2>The only manager that invests in your property</h2>
+ <div class="inv"><div><span>MRG invests</span><b>Up to $5,000</b><p>in furniture, decor and amenities when you sign a 24-month management agreement (eligible properties).</p></div>
+ <ol><li><span>1</span>Sign a 24-month agreement</li><li><span>2</span>MRG invests up to $5,000 in your home</li><li><span>3</span>Complete 24 months and the furniture is yours, free</li></ol></div>
+ <p class="sm">Certain exceptions may apply. If your property doesn’t qualify, MRG may offer a smaller amount or adjusted terms at its discretion. We’ll always try to make something work.</p>
+ <div class="buys"><span>What the investment can cover</span>${["Furniture and beds", "Decor and lighting", "Linens and kitchen kit", "Guest amenities", "Smart lock and Wi-Fi", "Professional photos"].map((x) => `<b>${x}</b>`).join("")}</div><div class="why grow">${[["Renovation and financing", "Contractors and experience for bigger upgrades. Financing through MRG and/or its partners for owners who qualify."], ["Upgrade in stages, or all at once", "See results from the first stage before you spend more, or do everything in one go."], ["10+ years of professional management", "Professional photography, a digital guidebook, cleaning standards, dynamic pricing, and constant data tracking and testing."], ["A partnership, not a service", "We’re selective and only take homes we can grow. No other manager invests in your property like this."]].map(([h, p], i) => `<div><span class="wn">0${i + 1}</span><b>${h}</b><p>${p}</p></div>`).join("")}</div>${foot()}</section>`);
+
+  /* 9 proof: the real client result */
+  const Q = D.proof;
+  const mx = Math.max(...PROOF_2025, ...PROOF_2026) * 1.02;
+  const roomCap = (after: boolean) => (after ? (Q.afterIsRendering ? "Concept rendering – for illustration" : "After MRG") : "Before");
+  P.push(`<section class="pg">${ptop("Proof")}<h2>8 months with MRG more than doubled the host’s entire 2025. Same unit, same platform.</h2>
+ <div class="pr"><div><span>${esc(Q.beforeLabel)}</span><b>${esc(Q.beforeAmount)}</b></div><div class="g"><span>${esc(Q.afterLabel)}</span><b>${esc(Q.afterAmount)}</b></div></div>
+ <div class="mo"><div class="mol"><span><i class="a"></i>2025</span><span><i class="b"></i>2026 before MRG</span><span><i class="c"></i>2026 with MRG</span></div><div class="mob">${M.map((m, i) => `<div><div class="pair"><i class="a" style="height:${((PROOF_2025[i] / mx) * 100).toFixed(1)}%"></i><i class="${i >= 4 ? "c" : "b"}" style="height:${((PROOF_2026[i] / mx) * 100).toFixed(1)}%"></i></div><span>${m}</span></div>`).join("")}</div></div>
+ ${Q.chart25 || Q.chart26 ? `<div class="shots">${Q.chart25 ? `<figure><img src="${esc(Q.chart25)}" alt="2025 Airbnb earnings chart"><figcaption>2025, host dashboard</figcaption></figure>` : ""}${Q.chart26 ? `<figure><img src="${esc(Q.chart26)}" alt="2026 Airbnb earnings chart"><figcaption>2026, host dashboard</figcaption></figure>` : ""}</div>` : ""}
+ ${Q.roomBefore && Q.roomAfter ? `<div class="ba grow"><figure><img src="${esc(Q.roomBefore)}" alt="Living room before MRG"><figcaption>${roomCap(false)}</figcaption></figure><figure><img src="${esc(Q.roomAfter)}" alt="Same living room after MRG"><figcaption>${roomCap(true)}</figcaption></figure></div>` : ""}
+ <p class="sm">Real client result, pulled from their own Airbnb dashboard. Results vary by unit and market.</p>${foot()}</section>`);
+
+  /* 10 next steps */
+  const both = Q.roomBefore && Q.roomAfter;
+  P.push(`<section class="pg p10">${ptop("Next steps")}
+ <div class="rec"><div class="rl"><span class="kick">Your opportunity</span><p class="rh">${D.kind === "condos" ? "Condos" : "Homes"} like yours earn <em>${esc(D.pot)}</em> a year. Set up right, yours can aim for <em>${esc(mrg.range)}</em>.</p><p class="rs">Ranges from ${Mk.count} active ${esc(homes)} ${esc(near)}. Not a promise of earnings.</p></div>
+ <div class="rr"><span class="kick">MRG invests</span><b>Up to $5,000</b><p>in your home when you sign a 24-month management agreement (eligible properties).</p></div></div>
+ <div class="close"><h2>Ready to start? Reply to us and we’ll send your agreement.</h2><p>One reply is all it takes. We’ll answer your questions, confirm your home is eligible and send the agreement to review.</p>
+ <div class="cl"><div><span>Call or text</span><b>${CONTACT.phone}</b></div><div><span>Email</span><b>${CONTACT.email}</b></div><div><span>Website</span><b><a href="https://${CONTACT.web}">${CONTACT.web}</a></b></div></div></div>
+ <h3 class="nh">What happens next</h3>
+ <ol class="hsteps">${[["Sign", "Sign your management agreement."], ["On-site assessment", "We visit, check every room and draw your floor plan."], ["Your custom upgrade plan", "We plan it room by room, with your budget in mind."], [ex ? "Relaunch" : "Launch", "New design, pro photos, a new listing and smart pricing."]].map(([h, p], i) => `<li><span>${i + 1}</span><b>${h}</b><p>${p}</p></li>`).join("")}</ol>
+ <div class="pre grow"${both ? "" : ' style="grid-template-columns:1fr"'}><div class="pt"><span class="kick">Optional first step</span><h3>Want to see your home, the MRG version first?</h3><p>Send a few phone photos of each room and we’ll add a concept rendering of your own space to this report.</p><ul class="dl"><li>${chk}Phone photos are fine</li><li>${chk}Every room, plus the outside</li><li>${chk}Reply by text or email</li></ul></div>
+ ${both ? `<div class="pv"><figure><img src="${esc(Q.roomBefore)}" alt=""><figcaption>Before</figcaption></figure><span class="ar">→</span><figure><img src="${esc(Q.roomAfter)}" alt=""><figcaption>${Q.afterIsRendering ? "Concept rendering" : "MRG version"}</figcaption></figure><p class="ex">${Q.afterIsRendering ? "Concept rendering – for illustration." : "Real MRG before and after."}</p></div>` : ""}</div>
+ <div class="sig"><img src="${R1_LOGO}" alt=""><div><b>${CONTACT.name}</b><p>Toronto and the GTA · Short-term rental management</p></div></div>${foot()}</section>`);
+
+  return P.map(prefixClasses);
+}
+
+/**
+ * The design's fill(): stretch each page's ".grow" block so the page reaches its disclaimer. Works on a scaled preview
+ * (sizes are divided by the page's scale) and on the print frame.
+ */
+/* The few DOM members fillPages uses (this file also builds on the server, without the DOM types). */
+type Box = { top: number; bottom: number; height: number; width: number };
+type El = {
+  getBoundingClientRect(): Box;
+  querySelector(sel: string): El | null;
+  querySelectorAll(sel: string): { forEach(cb: (e: El) => void): void };
+  closest(sel: string): El | null;
+  classList: { contains(c: string): boolean };
+  offsetWidth?: number;
+  style: { minHeight: string };
+};
+export function fillPages(root: { querySelectorAll(sel: string): { forEach(cb: (e: El) => void): void } }) {
+  root.querySelectorAll(".r2-pg:not(.r2-cover)").forEach((pg) => {
+    const g = pg.querySelector(".r2-grow");
+    if (!g) return;
+    g.style.minHeight = "";
+    const r = pg.getBoundingClientRect();
+    const sc = r.width / (pg.offsetWidth || r.width || 1) || 1;
+    let max = 0;
+    pg.querySelectorAll("*").forEach((e) => {
+      if (e.closest(".r2-foot") || e.classList.contains("r2-disc")) return;
+      const q = e.getBoundingClientRect();
+      if (q.height) max = Math.max(max, (q.bottom - r.top) / sc);
+    });
+    const d = pg.querySelector(".r2-disc");
+    const lim = (d ? (d.getBoundingClientRect().top - r.top) / sc : 1030) - 18;
+    const delta = lim - max;
+    if (delta > 4) g.style.minHeight = `${g.getBoundingClientRect().height / sc + delta}px`;
+  });
+}
+
+/** Extra CSS on top of the design: the map is a real image, and edited text keeps the design's look. */
 export const R1_EXTRA_CSS =
-  /* No sample marks from the design ("Mock photo"), at the design's own specificity. */
-  `.rp-img.cov::after,.rp-cover .rp-img.cov::after{content:none!important;display:none!important}` +
-  /* The cover title is white on the dark band, as designed, even where the app's heading colour would apply. */
-  `.rp-cv h1{color:#fff!important}.rp-cover.nophoto .rp-cv{height:100%;padding-top:200px}.rp-cover.nophoto .rp-logo{top:150px}` +
-  `.rp-two ul{margin:4px 0 0;padding-left:16px}` +
-  `.rp-credit{position:absolute;right:12px;bottom:10px;font-size:9px;font-weight:600;color:#fff;background:rgb(0 0 0 / .45);padding:2px 7px;border-radius:99px}`;
+  `.r2-mapw img.r2-map{object-fit:cover;min-height:240px}.r2-mapw .r2-phl.r2-dk{left:12px;right:auto}` +
+  `.r2-cover .r2-cimg .r2-phl{top:auto;bottom:10px}.r2-cover h1{color:#fff}.r2-dl .r2-src{margin-left:6px}` +
+  `.r2-pg [data-edit]{color:inherit}`;
 
 /** A full printable document (the PDF and the review preview use the same pages). */
 export function documentHtml(D: R1Data, T: R1Text): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Revenue Potential Report</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>${R1_CSS}${R1_EXTRA_CSS}@media print{.pages{zoom:1!important}}</style></head><body><div class="pages">${pages(D, T).join("")}</div></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Revenue Potential Report</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"><style>html,body{margin:0;background:#fff;font-family:Inter,system-ui,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}${R1_CSS}${R1_EXTRA_CSS}</style></head><body>${pages(D, T).join("")}</body></html>`;
 }
 
 export { R1_CSS, R1_LOGO };

@@ -400,6 +400,9 @@ export function mapAirroiListing(data: Record<string, unknown>): AirroiListingSn
 export async function airroiRawGet(path: string, params: Record<string, string | number | undefined>): Promise<Record<string, unknown>> {
   return airroiGet(path, params);
 }
+export async function airroiRawPost(path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  return airroiPost(path, body);
+}
 
 async function airroiPost(path: string, body: Record<string, unknown>) {
   const url = path.startsWith("http") ? path : `${AIRROI_BASE}${path}`;
@@ -1295,7 +1298,7 @@ function monthLabelFromDate(date: string): string {
   return m || "—";
 }
 
-function mapMonthlyMetrics(data: Record<string, unknown>): AirroiMonthlyMetric[] {
+export function mapMonthlyMetrics(data: Record<string, unknown>): AirroiMonthlyMetric[] {
   const rows = Array.isArray(data.results)
     ? data.results
     : Array.isArray(data.metrics)

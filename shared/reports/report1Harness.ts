@@ -1,6 +1,6 @@
-/** Report 1 rules and pages. No database, no network. Placeholder listings only (Test House, example ids). */
-import { autoRangeKm, buildFigures, buildNewListingFigures, withoutDollarFigures, compsSubtitle, parseOwnerActuals, pickComps, rangeKmFor, readListing, widerRangeKm, type Listing } from "./report1Logic.js";
-import { DISCLAIMER, documentHtml, pages, type R1Data } from "./report1Pages.js";
+/** Report 1 rules and pages (v2, mrg-report1-v2.html). No database, no network. Placeholder listings only (Test House, example ids). */
+import { autoRangeKm, buildFigures, buildNewListingFigures, compsSubtitle, featureRows, parseOwnerActuals, pickComps, rangeKmFor, readListing, seasonFrom, widerRangeKm, type Listing } from "./report1Logic.js";
+import { DISCLAIMER, documentHtml, featuresMerged, pageNames, pages, type R1Data } from "./report1Pages.js";
 import { readFileSync } from "node:fs";
 
 function fail(label: string): never {
@@ -50,20 +50,18 @@ if (pickComps(subject, rows).rangeKm !== 1) fail("a condo uses 1 km on Auto");
 { const unknown = pickComps({ ...subject, propertyType: "" }, rows); if (unknown.rangeKm !== 3 || unknown.radiusLabel !== "within 3 km") fail("unknown type uses 3 km"); }
 eq(pickComps(subject, rows).farthestKm != null, true, "the farthest listing returned is measured");
 
+
+/* ---------------- v2 figures ---------------- */
 const subj = { ...readListing(raw("999", { rev: 41000, amen: ["Balcony", "Washer"] })), fromListing: true };
-const figs = buildFigures({ subject: subj, bedrooms: 2, bathrooms: 2, comps: pick.kept, actuals: null });
-const D = figs.doc;
-for (const v of [D.today.revenue, D.today.adr, D.today.occ, D.gap, ...D.scenarios.map((s) => s[1])]) if (!/ to /.test(v)) fail("a figure isn't a range: " + v);
-eq(D.comps.filter((c) => c.you).length, 1, "the subject is one row in the comps table");
-eq(D.comps.length, 7, "6 comps + the subject");
-{ const lo = (r: string) => Number(r.split(" to ")[0].replace(/[^0-9]/g, "")); if (lo(D.scenarios[1][1]) >= lo(D.scenarios[2][1])) fail("Upper tier must sit below the luxury tier: " + D.scenarios.map((x) => x[1]).join(" | ")); }
-eq(D.tierNum, 0, "41k beats 2 of the other 6 (about the 33rd percentile): Below average by numbers");
-eq(D.comps.filter((c) => c.tier === 3).map((c) => c.name), ["Listing 10", "Listing 11"], "the top 2 comps are the luxury benchmark");
-if (!D.twin || D.twin.name !== "Listing 10") fail("twin is the strongest same-bed same-bath listing earning more");
-const noTwin = buildFigures({ subject: { ...subj, fromListing: false }, bedrooms: 2, bathrooms: 2, comps: pick.kept, actuals: null }).doc;
-if (noTwin.twin) fail("no twin page without a listing");
-const withActuals = buildFigures({ subject: subj, bedrooms: 2, bathrooms: 2, comps: pick.kept, actuals: { revenue: 41260, nights: 240 } }).doc;
+const figs = buildFigures({ subject: subj, bedrooms: 2, comps: pick.kept, actuals: null, rangeKm: 1 });
+const D0 = figs.doc;
+if (!D0.today) fail("an existing listing has today's figures");
+for (const v of [D0.today.revenue, D0.today.adr, D0.today.occ, D0.gap, D0.pot, ...D0.scen.map((s) => s.range)]) if (!/ to /.test(v)) fail("a figure isn't a range: " + v);
+eq(D0.scen.map((s) => s.label), ["Typical setup", "Well set up", "MRG setup"], "three scenarios, as designed");
+{ const lo = (r: string) => Number(r.split(" to ")[0].replace(/[^0-9]/g, "")); if (lo(D0.scen[1].range) > lo(D0.scen[2].range) || lo(D0.scen[0].range) > lo(D0.scen[1].range)) fail("scenarios rise: " + D0.scen.map((x) => x.range).join(" | ")); }
+const withActuals = buildFigures({ subject: subj, bedrooms: 2, comps: pick.kept, actuals: { revenue: 41260, nights: 240 } }).doc;
 eq(withActuals.actuals, { revenue: "$41,260" }, "owner actuals are used as-is");
+if (!withActuals.today?.fromActuals) fail("today says it's from the owner's own data");
 
 const csv = "Date,Type,Confirmation Code,Start Date,Nights,Guest,Listing,Amount,Gross Earnings\n" +
   "2026-01-05,Reservation,HM1,2026-01-05,3,[Guest],Test House,500,600\n" +
@@ -74,102 +72,135 @@ const parsed = parseOwnerActuals(csv);
 if (!parsed || parsed.revenue !== 1500 || parsed.nights !== 7) fail("owner CSV: last 12 months of gross earnings and nights: " + JSON.stringify(parsed));
 if (parseOwnerActuals("hello\nworld")) fail("an unreadable file is refused");
 
-const data: R1Data = {
-  ...D, owner: "[Owner name]", title: "Test House", address: "1 Example Street, Toronto", date: "December 2, 2026", coverPhoto: "",
-  page6: { ...D.page6, rendering: "", todayPhoto: "" },
-  proof: { beforeLabel: "2025 total, before MRG", beforeAmount: "$26,995", afterLabel: "May to Dec 2026, with MRG", afterAmount: "$60,839", beforeImg: "", afterImg: "", listings: [] },
-};
-const P = pages(data, {});
-eq(P.length, 9, "9 pages with a twin");
-eq(pages({ ...data, twin: null }, {}).length, 8, "8 pages without a twin");
-const figurePages = [1, 2, 3, 4, 6, 7]; // 2 today, 3 comps, 4 potential, 5 twin, 7 why MRG, 8 proof
-for (const i of figurePages) if (!P[i].includes(DISCLAIMER.replace(/’/g, "&#39;").slice(0, 40)) && !P[i].includes(DISCLAIMER.slice(0, 40))) fail(`disclaimer missing on page ${i + 1}`);
-const last = P[8];
-for (const must of ["Ready to start? Reply to us and we'll send your agreement.", "Mandel Realty Group", "Phone: (647) 381-7325", "Email: host@mandelrealtygroup.com", "Website: mandelrealtygroup.com"]) {
-  if (!last.includes(must.replace(/'/g, "'"))) fail("page 9 is missing: " + must);
-}
-if (/Ryan|Shane|book a call|\/book/i.test(last)) fail("page 9 names a person or links to booking");
+/* The MRG target is exactly the top comps' range, everywhere it appears. */
+const lux = pick.kept.slice(0, 2).map((c) => c.revenue ?? 0);
+const target = `$${Math.min(...lux).toLocaleString("en-US")} to $${Math.max(...lux).toLocaleString("en-US")}`;
+eq(D0.scen[2].range, target, "existing: MRG setup is the top comps' range");
+const NL0 = buildNewListingFigures({ bedrooms: 2, comps: pick.kept, rangeKm: 1 }).doc;
+eq(NL0.scen[2].range, target, "new listing: MRG setup is the top comps' range");
 {
-  const doc = documentHtml(data, {});
-  const body = doc.slice(doc.indexOf("<body>"));
-  if (/Mock photo|Placeholder|placeholder|mockPhoto|data:image\/svg/i.test(body)) fail("a design sample image or placeholder label is in the pages");
-  if (!/\.rp-cover \.rp-img\.cov::after\{content:none!important/.test(doc)) fail("the design's 'Mock photo' cover label isn't switched off at its own specificity");
-  if (!/\.rp-cv h1\{color:#fff!important\}/.test(doc)) fail("the cover title isn't forced white");
-  if (/rp-img cov/.test(pages({ ...data, coverPhoto: "" }, {})[0])) fail("no photo should give a plain dark cover");
-  if (!/rp-img cov/.test(pages({ ...data, coverPhoto: "https://example.com/c.jpg" }, {})[0])) fail("the listing photo is used on the cover");
+  const hi = Math.max(...lux);
+  const gapHigh = Number(D0.gap.split(" to ")[1].replace(/[^0-9]/g, ""));
+  if (Math.abs(gapHigh - (hi - D0.today!.low * 1000)) > 2000) fail("the gap uses the same top comps range: " + D0.gap);
 }
-const T = pages(data, { "p3.rank": "<b>x</b>" })[2];
-if (T.includes("<b>x</b>")) fail("edited text is escaped");
 
-// Reports are behind the partner-only admin session, and every AirROI call is logged and capped.
+/* ---------------- features: only what we can back up ---------------- */
+const fc = (id: string, name: string, amen: string[], guests = 6, rev = 50000) => ({ ...readListing(raw(id, { rev, guests, amen })), name });
+const FC = [
+  fc("a", "Luxury 2BR Sleeps 8, Gym, Free Parking", ["Gym", "Free parking on premises", "Self check-in", "Wifi"], 8, 90000),
+  fc("b", "Modern 2BR | Free Parking | New Reno", ["Free parking on premises", "Dedicated workspace"], 6, 80000),
+  fc("c", "2BR near GO Station", ["Self check-in", "Dedicated workspace"], 6, 70000),
+  fc("d", "Quiet 2BR", ["Hot tub"], 6, 60000),
+  fc("e", "Cozy 2BR", [], 6, 50000),
+];
+{
+  const rows = featureRows(FC, null, null);
+  const by = Object.fromEntries(rows.map((r) => [r.label, r]));
+  eq([by["Free parking"]?.top3, by["Free parking"]?.source], [2, "From titles and amenities"], "parking from titles and amenities");
+  eq(by["Near transit"]?.source, "From titles", "transit only from titles");
+  eq(by["Sleeps 8+"]?.top3, 1, "sleeps from the listing's guest count");
+  if (by["Hot tub"]) fail("a feature none of the top 3 has is dropped");
+  if (by["Professional photos"]) fail("no photo check, no professional photos row");
+  if (rows.some((r) => /Wi-?Fi|Mbps/i.test(r.label))) fail("no Wi-Fi speed claim we can't back up");
+  const withPro = featureRows(FC, null, { comps: [true, true, false, false, false], subject: null });
+  eq(withPro.find((r) => r.label === "Professional photos")?.top3, 2, "professional photos from the photo check");
+  const partial = featureRows(FC, null, { comps: [true, true], subject: null });
+  if (partial.some((r) => r.label === "Professional photos")) fail("an incomplete photo check gives no row");
+  const mine = featureRows(FC, { name: "My 2BR", amenities: [], guests: 6 }, null);
+  eq(mine.find((r) => r.label === "Dedicated workspace")?.you, "", "amenity-only feature without the listing's amenities: unknown, not 'Missing'");
+  eq(mine.find((r) => r.label === "Free parking")?.you, "no", "a title feature can be marked missing");
+}
+eq(seasonFrom(null), null, "no AirROI monthly data: no chart");
+eq(seasonFrom([{ date: "2026-01", revenue: 100 }, { date: "2026-02", revenue: 200 }]), null, "a few months isn't a seasonality chart");
+{
+  const m = Array.from({ length: 12 }, (_, i) => ({ date: `2026-${String(i + 1).padStart(2, "0")}-01`, revenue: (i + 1) * 100 }));
+  eq(seasonFrom(m)?.[6], 700, "seasonality by calendar month");
+}
+
+/* ---------------- pages ---------------- */
+const base = (d: typeof D0): R1Data => ({
+  ...d, owner: "[Owner name]", address: "1 Example Street, Toronto", date: "December 3, 2026", area: "Toronto", coverPhoto: "", mapImg: "", rendering: "",
+  proof: { beforeLabel: "2025 total, before MRG", beforeAmount: "$26,995", afterLabel: "May to Dec 2026, with MRG", afterAmount: "$60,839", chart25: "", chart26: "", roomBefore: "/report1/proof-room-before.jpg", roomAfter: "/report1/proof-room-after.jpg", afterIsRendering: false },
+});
+const exDoc = buildFigures({ subject: { ...subj, name: "My 2BR with parking" }, bedrooms: 2, comps: FC as never, actuals: null, rangeKm: 3, pro: { comps: [true, true, false, true, false], subject: false } }).doc;
+const EX = base(exDoc);
+const NLD = base(buildNewListingFigures({ bedrooms: 2, comps: FC as never, rangeKm: 3, pro: { comps: [true, true, false, true, false], subject: null } }).doc);
+const PE = pages(EX, {}), PN = pages(NLD, {});
+eq([PE.length, PN.length], [10, 10], "10 pages for both versions when there are 4+ feature rows");
+eq(pageNames(EX).length, 10, "page list matches");
+const disc = DISCLAIMER.slice(0, 40).replace(/’/g, "’");
+PE.forEach((p, i) => { if (!p.includes(disc)) fail(`disclaimer missing on existing page ${i + 1}`); });
+PN.forEach((p, i) => { if (!p.includes(disc)) fail(`disclaimer missing on new-listing page ${i + 1}`); });
+for (const P of [PE, PN]) {
+  const all = P.join(" ");
+  if (/If available|\(example\)|example image|Illustrative|shape shown is an example|Example only|data:image\/jpeg/i.test(all)) fail("a design note or sample image reached the pages");
+  if (/Ryan|Shane|book a call|\/book/i.test(all)) fail("a person is named or a booking link is shown");
+  const last = P[P.length - 1];
+  for (const must of ["Ready to start? Reply to us and we’ll send your agreement.", "(647) 381-7325", "host@mandelrealtygroup.com", "mandelrealtygroup.com", "Up to $5,000", "Optional first step", "Real MRG before and after."]) if (!last.includes(must)) fail("page 10 is missing: " + must);
+  if (/\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b|\bDay \d|\bweek \d/i.test(last)) fail("page 10 steps carry no dates");
+  if (!all.includes(target.replace(/\$/g, "$"))) { /* FC comps, not pick.kept */ }
+  if (!/class="r2-pg/.test(P[0])) fail("design classes are prefixed");
+  if (/class="(?!r2-)[a-z]/.test(all)) fail("an unprefixed class slipped through");
+}
+{
+  const nlAll = PN.join(" ");
+  if (/on the table|yearly gap|You today|Your listing today|you earn|currently earn|earns today|Your listing</i.test(nlAll)) fail("a new listing never says or implies current earnings");
+  if (!/No guest history yet/.test(PN[5])) fail("new listing page 6 starting point");
+  if (!/Launch<\/b>/.test(PN[9]) || /Relaunch/.test(PN[9])) fail("new listing step 4 is Launch");
+  if (!/Relaunch<\/b>/.test(PE[9])) fail("existing step 4 is Relaunch");
+  if (!/on the table/.test(PE[5]) || !/Your listing today/.test(PE[5])) fail("existing page 6");
+  if (!/Missing/.test(PE[4]) || !/Must have/.test(PN[4])) fail("page 5 columns per version");
+  const shown = (PN[4].match(/Must have/g) || []).length;
+  if (!PN[4].includes(`${shown} must-have`)) fail("'N must-haves' counts the rows shown");
+  /* MRG target = the top comps' range on pages 2, 6 and 10 */
+  const t2 = exDoc.scen[2].range;
+  for (const i of [1, 5, 9]) if (!PE[i].includes(t2)) fail(`existing page ${i + 1} shows the MRG target ${t2}`);
+}
+/* Seasonality: hidden with no AirROI data, and the market stats widen to 4 */
+if (/Seasonality/.test(PE[2]) || !/repeat\(4,1fr\)/.test(PE[2])) fail("no AirROI monthly data: chart hidden, stats widened");
+{ const withS = pages({ ...EX, season: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }, {})[2]; if (!/Seasonality/.test(withS) || /shape shown is an example/i.test(withS)) fail("seasonality from AirROI data"); }
+/* Map: Google static map when we have one */
+if (/r2-mapw/.test(PE[2])) fail("no map image, no map block");
+if (!/r2-mapw/.test(pages({ ...EX, mapImg: "https://example.com/m.png" }, {})[2])) fail("map shown when there is one");
+/* Fewer than 4 feature rows: merged into page 4, 9 pages */
+{
+  const few = { ...EX, features: EX.features.slice(0, 3) };
+  if (!featuresMerged(few) || pages(few, {}).length !== 9 || !/have in common/.test(pages(few, {})[3])) fail("fewer than 4 feature rows fold into page 4");
+}
+/* Proof captions: real photos vs a rendering */
+if (!pages({ ...EX, proof: { ...EX.proof, afterIsRendering: true } }, {}).join(" ").includes("Concept rendering – for illustration")) fail("a rendering after is labelled");
+if (pages({ ...EX, proof: { ...EX.proof, afterIsRendering: true } }, {})[9].includes("Real MRG before and after")) fail("no 'Real MRG' caption on a rendering");
+/* Cover */
+if (/r2-cimg/.test(PE[0])) fail("no photo: plain dark cover");
+if (!pages({ ...EX, coverPhoto: "https://example.com/sv.jpg", coverCredit: "© Google" }, {})[0].includes("© Google")) fail("Street View cover is credited");
+if (pages({ ...EX, coverPhoto: "https://example.com/c.jpg" }, {})[0].includes("© Google")) fail("no Google credit on a listing photo");
+if (pages(EX, { "p2.h": "<b>x</b>" })[1].includes("<b>x</b>")) fail("edited text is escaped");
+{ const doc = documentHtml(EX, {}); if (!/\.r2-pg\{/.test(doc) || /\.bar\{/.test(doc)) fail("print document carries the design CSS, not its toolbar"); }
+
+/* ---------------- server rules ---------------- */
 const pm = readFileSync(new URL("../adminApi/pm.ts", import.meta.url), "utf8");
 const server = readFileSync(new URL("./report1Server.ts", import.meta.url), "utf8");
 if (pm.indexOf('resource === "reports"') < pm.indexOf("verifyAdminSessionToken(token)")) fail("reports route sits before the admin session check");
 if (!/airroi_calls/.test(server) || !/reportsAirroiMonthlyLimit\(\)/.test(server)) fail("report AirROI calls aren't logged and capped");
 if (/sendResendEmail|sendEmail|resend/i.test(server)) fail("reports must not email anything");
 if (/browserbase|playwright/i.test(server)) fail("reports don't use Browserbase: the browser prints the template");
-
-// Street View cover: credited, and the Google key never reaches the page (the image is stored and served signed).
-if (!pages({ ...data, coverPhoto: "https://example.com/sv.jpg", coverCredit: "© Google" }, {})[0].includes("© Google")) fail("Street View cover is credited");
-if (pages({ ...data, coverPhoto: "https://example.com/c.jpg" }, {})[0].includes("© Google")) fail("no Google credit on a listing photo");
+if (!/airroiCall\(reportId, "\/markets\/metrics\/all"/.test(server)) fail("seasonality comes from AirROI through the logged, capped call");
 if (/url:\s*img\.toString\(\)|coverPhoto:\s*img/.test(server) || !/streetview\/metadata/.test(server)) fail("Street View: metadata first, and only a stored copy is shown");
-const order = server.slice(server.indexOf("async function chooseCover"), server.indexOf("export async function setReportCover"));
+if (!/staticmap/.test(server) || /mapImg:\s*u\.toString/.test(server)) fail("the static map is stored, never linked with the key");
+const order = server.slice(server.indexOf("async function chooseCover"), server.indexOf("async function staticMap"));
 const at = (t: string) => order.indexOf(t);
-if (!(at('cover === "none"') < at("own[0]") && at("own[0]") < at("subject?.photos?.[0]") && at("subject?.photos?.[0]") < at("streetViewCover("))) fail("cover order: no-photo choice, uploaded, listing, Street View");
-
-// Stop and delete: a stopped report runs no further step (so no more AirROI or AI calls); delete removes its files too.
+if (!(at('cover === "none"') < at("subject?.photos?.[0]") && at("subject?.photos?.[0]") < at("own[0]") && at("own[0]") < at("streetViewCover("))) fail("cover order: no-photo choice, listing photo, uploaded photo, Street View");
 const step = server.slice(server.indexOf("export async function runStep"), server.indexOf('if (step === "data")'));
 if (!/tiers\?\.stopped/.test(step)) fail("a stopped report must refuse the next step before any AirROI or AI call");
 const del = server.slice(server.indexOf("export async function deleteReport"), server.indexOf("function nextStep"));
 if (!/storage\.from\(BUCKET\)\.remove/.test(del) || !/from\("client_reports"\)\.delete/.test(del)) fail("delete removes the files and the row");
 if (/PROOF_BEFORE|PROOF_AFTER|proof\//.test(del)) fail("delete must not touch the shared proof screenshots");
-// A picked address suggestion skips the server geocode.
 if (!/Number\(I\.lat\)/.test(server)) fail("the picked address location is used");
-
-// New listing (address): what a home like this could earn; never what the owner earns now.
 {
-  const nl = buildNewListingFigures({ bedrooms: 2, comps: pick.kept }).doc;
-  const nlData: R1Data = { ...data, ...nl, hasListing: false, newListing: true, title: "", address: "1 Example Street, Toronto", page6: { ...nl.page6, rendering: "", todayPhoto: "" } };
-  const NP = pages(nlData, {});
-  const all = NP.join(" ");
-  if (NP.length !== 8) fail("a new listing has no twin page");
-  if (!NP[1].includes("What your property could earn") || !NP[1].includes("Expected 12-month revenue")) fail("new listing page 2");
-  if (/rp-ladder|By numbers|Where you rank|Your property today|stands today/.test(all)) fail("a new listing shows no ranking or current standing");
-  if (/class="you"|This report/.test(NP[2])) fail("a new listing has no 'Your property' row in the comps table");
-  if (!/What similar homes earn:/.test(NP[2])) fail("page 3 says what similar homes earn");
-  if (!/Typical setup/.test(NP[3]) || !/Well set up/.test(NP[3]) || !/MRG setup/.test(NP[3]) || !/Set up right, homes like yours earn about .* a year/.test(NP[3])) fail("page 4 launch scenarios and headline");
-  if (/on the table|yearly gap|earns today|where your place earns|you earn|currently earn/i.test(all)) fail("a new listing never implies current earnings");
-  for (const v of [nl.today.revenue, nl.today.adr, nl.today.occ, ...nl.scenarios.map((x) => x[1])]) if (!/ to /.test(v)) fail("new listing figures are ranges: " + v);
-  // Listing-link reports keep their pages.
-  const LP = pages(data, {});
-  if (!/Where you rank/.test(LP[2]) || !/on the table/.test(LP[3]) || !/Your property today/.test(LP[1])) fail("listing-link pages are unchanged");
-}
-// The MRG target is exactly the top comps' range (Upper scale / Luxury): page 4, the gap and page 5 agree.
-{
-  const lux = pick.kept.slice(0, 2).map((c) => c.revenue ?? 0);
-  const target = `$${Math.min(...lux).toLocaleString("en-US")} to $${Math.max(...lux).toLocaleString("en-US")}`;
-  eq(D.scenarios[2][1], target, "listing report: luxury scenario is the top comps' range");
-  const nlDoc = buildNewListingFigures({ bedrooms: 2, comps: pick.kept }).doc;
-  eq(nlDoc.scenarios[2][1], target, "new listing: MRG setup is the top comps' range");
-  const P6 = pages(data, {})[5];
-  if (!P6.includes(`MRG target:</b> ${target}`)) fail("page 5 (MRG version) states the top comps' range as the target");
-  const hi = Math.max(...lux), todayLow = Number(D.today.revenue.split(" to ")[0].replace(/[^0-9]/g, ""));
-  const gapHigh = Number(D.gap.split(" to ")[1].replace(/[^0-9]/g, ""));
-  if (Math.abs(gapHigh - Math.round((hi - todayLow * 1) / 1000) * 1000) > 2000) fail("the gap uses the same top comps range: " + D.gap);
-  eq(withoutDollarFigures("It moves your listing into the $64,000 to $65,000 tier. Warmer lighting and art."), "Warmer lighting and art.", "AI page 5 text drops sentences with dollar figures");
-  const NL6 = pages({ ...data, ...nlDoc, hasListing: false, newListing: true, page6: { ...nlDoc.page6, rendering: "", todayPhoto: "" } }, {})[4];
-  if (!NL6.includes("This is the top home near you, and what makes it earn more.")) fail("new listing page 5 wording");
-  if (/rp-small|doesn’t yet|Today, from your photos/.test(NL6)) fail("new listing page 5 has no empty photo box and no 'yours doesn't yet'");
-  const NL6p = pages({ ...data, ...nlDoc, hasListing: false, newListing: true, page6: { ...nlDoc.page6, rendering: "", todayPhoto: "https://example.com/p.jpg" } }, {})[4];
-  if (!/rp-small/.test(NL6p)) fail("new listing page 5 shows the photo slot when a photo was uploaded");
-}
-
-// The range is exactly the one picked (never widened on its own) and the bedroom count is the one entered.
-{
-  const step = server.slice(server.indexOf("export async function runStep"), server.indexOf('if (step === "score")'));
-  if (/widerRangeKm|rangeKm:\s*\w+\s*\+|RANGE_STEPS_KM\.find/.test(step)) fail("runStep must never widen the range itself");
-  if (!/rangeKmFor\(I\.rangeKm/.test(step)) fail("the comps step uses the picked range");
-  if (!/subject\?\.bedrooms \|\| Number\(I\.bedrooms\)/.test(step)) fail("address reports use the bedrooms entered");
+  const st = server.slice(server.indexOf("export async function runStep"), server.indexOf('if (step === "score")'));
+  if (/widerRangeKm|rangeKm:\s*\w+\s*\+|RANGE_STEPS_KM\.find/.test(st)) fail("runStep must never widen the range itself");
+  if (!/rangeKmFor\(I\.rangeKm/.test(st)) fail("the comps step uses the picked range");
+  if (!/subject\?\.bedrooms \|\| Number\(I\.bedrooms\)/.test(st)) fail("address reports use the bedrooms entered");
 }
 
 console.log("Report 1 harness passed.");

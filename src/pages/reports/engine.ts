@@ -5,7 +5,7 @@
  * resource=reports (partners only). Nothing is emailed: Export PDF downloads it, Mark as sent records the date.
  */
 import { ICONS } from './reportsDesign';
-import { pages, documentHtml, TIERS } from '../../../shared/reports/report1Pages';
+import { pages, documentHtml, fillPages, pageNames, TIERS } from '../../../shared/reports/report1Pages';
 
 const ic = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 const ok = (h, c, L = .6, a) => `oklch(${L} ${c} ${h}${a != null ? ` / ${a}` : ''})`;
@@ -13,7 +13,6 @@ const chip = (txt, h, c) => `<span class="chip" style="background:${ok(h, c, .6,
 const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const STS = { draft: ['Draft', 270, .02], ready: ['Ready', 255, .14], sent: ['Sent', 155, .13], needs_data: ['Needs data', 65, .14] };
 const STEPS = [['data', 'Pulling AirROI data'], ['comps', 'Picking comps'], ['score', 'Scoring'], ['write', 'Writing'], ['render', 'Rendering']];
-const PN = ['Cover', 'Your property today', 'Market and comparables', 'Revenue potential', 'Same unit, different results', 'Your unit, the MRG version', 'Why MRG', 'Proof', 'Next steps'];
 const fmtDate = iso => iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Toronto' }) : '';
 
 export function mountReports(root, host) {
@@ -62,7 +61,7 @@ export function mountReports(root, host) {
     const pick = r.pick;
     return ahead('Generating report', '', true) + errBox() + `<section class="card frm"><h2>${esc(r.title || 'New report')}</h2><p class="lede">${esc(r.owner || '')}${r.owner ? ' · ' : ''}Revenue Potential Report</p>
  <div class="gbar"><i style="width:${pct}%"></i></div><p class="mut sm">${Math.floor(S.el / 60)}:${String(S.el % 60).padStart(2, '0')} elapsed · usually under 5 minutes</p>
- <ol class="gsteps">${STEPS.map(([, s], i) => `<li class="${i < S.step ? 'ok' : i === S.step && !S.err ? 'now' : ''}"><span class="gi">${i < S.step ? ic('check', 'xs') : i === S.step && !S.err ? '<i class="spin"></i>' : i + 1}</span>${s}${i === 1 && S.step > 1 && pick ? `<small>${pick.kept} comps kept, ${Object.values(pick.excluded || {}).reduce((a, b) => a + b, 0)} excluded</small>` : ''}${i === 4 && S.step >= 4 ? '<small>Rendering not set up yet: page 6 uses the top comparable’s photo</small>' : ''}</li>`).join('')}</ol>
+ <ol class="gsteps">${STEPS.map(([, s], i) => `<li class="${i < S.step ? 'ok' : i === S.step && !S.err ? 'now' : ''}"><span class="gi">${i < S.step ? ic('check', 'xs') : i === S.step && !S.err ? '<i class="spin"></i>' : i + 1}</span>${s}${i === 1 && S.step > 1 && pick ? `<small>${pick.kept} comps kept, ${Object.values(pick.excluded || {}).reduce((a, b) => a + b, 0)} excluded</small>` : ''}${i === 4 && S.step >= 4 ? '<small>Rendering not set up yet: page 7 uses the top home’s photo</small>' : ''}</li>`).join('')}</ol>
  ${S.err ? `<div class="gen"><button class="btn primary" data-a="r-retry">Try again</button><button class="btn" data-a="r-list">Back to reports</button>${delBtn()}</div>` : `<div class="gen">${S.stopping ? `<span class="mut sm"><i class="spin"></i> Stopping after this step…</span>` : `<button class="btn" data-a="r-stop">Stop</button>`}${delBtn()}</div><p class="mut sm">Stop ends it after the step that’s running, so no more AirROI or AI calls are made.</p>`}${delAsk()}</section>`;
   }
   /* Delete, with a plain confirmation first (it can't be undone). */
@@ -90,11 +89,11 @@ export function mountReports(root, host) {
   /* ---------------- review ---------------- */
   function pageList() {
     const D = S.cur.data;
-    const names = D && D.newListing ? PN.map((n, i) => (i === 1 ? 'What your property could earn' : n)) : PN;
-    return D && D.twin ? names : names.filter((_, i) => i !== 4);
+    return D ? pageNames(D) : [];
   }
   function review() {
     const r = S.cur, D = r.data;
+    if (!D && r.oldLayout) return ahead(r.title || 'Report', '', true) + errBox() + `<section class="card frm"><div class="blk"><span class="bi">${ic('circ', 'sm')}</span><div><b>Made with the old layout</b><p>This report was generated before the 10-page redesign. Rebuild it to get the new pages. It reuses the AirROI listings already pulled; seasonality adds up to 2 AirROI calls, and the photo check runs again.</p></div></div><div class="gen"><button class="btn primary" data-a="r-rebuild">Rebuild with the new layout</button><button class="btn" data-a="r-list">Back to reports</button>${delBtn()}</div>${delAsk()}</section>`;
     if (!D) return ahead(r.title || 'Report', '', true) + errBox() + `<section class="card frm"><p>This report hasn’t been generated yet.</p><div class="gen"><button class="btn primary" data-a="r-retry">Generate report</button></div></section>`;
     const P = pages(D, r.text || {});
     const names = pageList();
@@ -105,21 +104,27 @@ export function mountReports(root, host) {
     const name = names[S.page];
     const cv = r.cover || {};
     const SRC = { uploaded: 'First uploaded photo', listing: 'The listing’s Airbnb cover photo (from AirROI)', streetview: 'Google Street View of the address', none: 'No photo: plain dark cover' };
+    const mapNote = r.map === 'OK' ? '' : r.map === 'HTTP_403' ? 'The Maps Static API isn’t enabled on the Google key, so page 3 has no map.' : r.map === 'NO_KEY' ? 'GOOGLE_MAPS_API_KEY isn’t set, so page 3 has no map.' : r.map ? `The map couldn’t be made (${r.map}), so page 3 has no map.` : '';
     const svNote = cv.streetview === 'REQUEST_DENIED' ? 'Street View isn’t enabled on the Google key, so it was skipped.' : cv.streetview === 'ZERO_RESULTS' || cv.streetview === 'NOT_FOUND' ? 'Google has no Street View image at this address.' : cv.streetview === 'NO_KEY' ? 'GOOGLE_MAPS_API_KEY isn’t set, so Street View was skipped.' : '';
     const coverBox = name === 'Cover'
       ? `<div class="rbox"><div class="rbh"><b>Cover photo</b><span class="tagr n">${esc(SRC[cv.source] || SRC.none)}</span></div>
-         <p class="mut sm" style="margin:6px 0 8px">Order: first uploaded photo, the listing’s cover photo, Street View of the address, then a plain dark cover.${svNote ? ' ' + svNote : ''}</p>
+         <p class="mut sm" style="margin:6px 0 8px">Order: the listing’s cover photo, the first uploaded photo, Street View of the address, then a plain dark cover.${svNote ? ' ' + svNote : ''}</p>
          <div class="rba" style="justify-content:flex-start">${cv.choice === 'none' ? `<button class="btn" data-a="r-cover" data-v="auto">Use the photo again</button>` : cv.source !== 'none' ? `<button class="btn" data-a="r-cover" data-v="none">Use no photo</button>` : ''}</div></div>`
       : '';
-    const extraBox = coverBox ? coverBox : name === 'Your unit, the MRG version'
-      ? `<div class="rbox"><div class="rbh"><b>Rendering</b><span class="tagr n">Rendering not set up yet</span></div><p class="mut sm" style="margin:6px 0 0">Until a rendering tool is chosen, this page shows the top comparable’s photo and the gap list. Nothing to approve.</p></div>`
+    const extraBox = coverBox ? coverBox : name === 'Your market' && mapNote
+      ? `<div class="rbox"><div class="rbh"><b>Map</b><span class="tagr a">Not shown</span></div><p class="mut sm" style="margin:6px 0 0">${esc(mapNote)}${D.season ? '' : ' AirROI has no monthly data for this market, so the seasonality chart is hidden.'}</p></div>`
+      : name === 'Your market' && !D.season
+      ? `<div class="rbox"><div class="rbh"><b>Seasonality</b><span class="tagr n">Hidden</span></div><p class="mut sm" style="margin:6px 0 0">AirROI has no monthly data for this market, so the chart is hidden and the market stats are widened.</p></div>`
+      : name === 'Your home, the MRG version'
+      ? `<div class="rbox"><div class="rbh"><b>Rendering</b><span class="tagr n">Rendering not set up yet</span></div><p class="mut sm" style="margin:6px 0 0">Until a rendering tool is chosen, this page shows the top home nearby. Nothing to approve.</p></div>`
       : name === 'Proof'
         ? `<div class="rbox ${proofOk ? 'ok' : ''}"><div class="rbh"><b>Proof screenshots</b>${proofOk ? `<span class="tagr g">${ic('check', 'xs')}Added</span>` : '<span class="tagr a">Missing</span>'}</div>
-           <p class="mut sm" style="margin:6px 0 8px">The before and after Airbnb dashboard screenshots. Used on every report. Export stays locked until both are added.</p>
-           <div class="rba" style="justify-content:flex-start"><label class="btn">${ic('upload', 'sm')}${(r.proofMissing || []).includes('Before dashboard screenshot') ? 'Add before' : 'Replace before'}<input type="file" accept="image/*" data-k="proof_before" hidden></label><label class="btn">${ic('upload', 'sm')}${(r.proofMissing || []).includes('After dashboard screenshot') ? 'Add after' : 'Replace after'}<input type="file" accept="image/*" data-k="proof_after" hidden></label></div></div>`
+           <p class="mut sm" style="margin:6px 0 8px">The host’s 2025 and 2026 Airbnb dashboard screenshots. Used on every report. Export stays locked until both are added. The before and after room photos are MRG’s real ones, the same on every report.</p>
+           <div class="rba" style="justify-content:flex-start"><label class="btn">${ic('upload', 'sm')}${(r.proofMissing || []).includes('2025 dashboard screenshot') ? 'Add 2025' : 'Replace 2025'}<input type="file" accept="image/*" data-k="proof_before" hidden></label><label class="btn">${ic('upload', 'sm')}${(r.proofMissing || []).includes('2026 dashboard screenshot') ? 'Add 2026' : 'Replace 2026'}<input type="file" accept="image/*" data-k="proof_after" hidden></label></div></div>`
         : '';
     const pick = r.pick || {};
     const ex = Object.entries(pick.excluded || {});
+    const mapShort = r.map === 'HTTP_403' ? 'Maps Static API not enabled on the key' : r.map === 'NO_KEY' ? 'No Google key' : r.map && r.map !== 'OK' ? `Not shown (${r.map})` : '';
     const subjBasis = D.newListing ? 'Comparable homes nearby (new listing, not live yet)' : D.actuals ? `Owner actuals: ${r.actuals ? `${r.actuals.rows} stays over about ${r.actuals.months} months` : '12 months uploaded'}, used on page 2` : D.hasListing ? 'AirROI estimate for this listing' : 'Comparable estimate (no listing)';
     const checks = [
       [pick.kept >= 5, '5 or more comps'],
@@ -129,7 +134,7 @@ export function mountReports(root, host) {
       [proofOk, proofOk ? 'Proof screenshots added' : 'Proof screenshots missing'],
     ];
     const notes = `<aside class="notes"><div class="nh"><b>Internal notes</b><span class="tagr n">${ic('lock2', 'xs')}MRG only</span></div>
-  <h4>AirROI coverage</h4><dl class="kv2"><div><dt>Listings found</dt><dd>${pick.found ?? 0} ${esc(pick.radiusLabel || '')}</dd></div><div><dt>Comps used</dt><dd>${pick.kept ?? 0} (${esc(r.beds || '')}-bed)</dd></div><div><dt>Excluded</dt><dd>${ex.reduce((a, [, n]) => a + n, 0)}${ex.length ? ': ' + ex.map(([k, n]) => `${esc(k)} (${n})`).join(', ') : ''}</dd></div><div><dt>Revenue basis</dt><dd>${esc(subjBasis)}</dd></div>${D.newListing ? `<div><dt>Report type</dt><dd>New listing (address): no current revenue, ranking or twin page</dd></div>` : `<div><dt>Twin match</dt><dd>${D.twin ? esc(D.twin.name) : 'None: no listing with the same bedrooms and bathrooms nearby earns more, so that page is skipped'}</dd></div><div><dt>Tier</dt><dd>By numbers: ${TIERS[D.tierNum]} · By look: ${D.tierLook >= 0 ? TIERS[D.tierLook] : 'no photos to score'}</dd></div>`}<div><dt>Comp range</dt><dd>${esc(pick.rangeKm || '?')} km${pick.rangeAuto ? ` (Auto: ${pick.typeClass === 'house' ? 'house' : pick.typeClass === 'condo' ? 'condo or apartment' : 'type unknown'})` : ' (picked)'}</dd></div><div><dt>AirROI calls</dt><dd>${r.airroiCalls}</dd></div><div><dt>Cover</dt><dd>${esc(({ uploaded: 'Uploaded photo', listing: 'Listing photo', streetview: 'Street View', none: 'No photo' })[(r.cover || {}).source] || 'No photo')}${(r.cover || {}).streetview === 'REQUEST_DENIED' ? ' · Street View not enabled on the key' : ''}</dd></div></dl>
+  <h4>AirROI coverage</h4><dl class="kv2"><div><dt>Listings found</dt><dd>${pick.found ?? 0} ${esc(pick.radiusLabel || '')}</dd></div><div><dt>Comps used</dt><dd>${pick.kept ?? 0} (${esc(r.beds || '')}-bed)</dd></div><div><dt>Excluded</dt><dd>${ex.reduce((a, [, n]) => a + n, 0)}${ex.length ? ': ' + ex.map(([k, n]) => `${esc(k)} (${n})`).join(', ') : ''}</dd></div><div><dt>Revenue basis</dt><dd>${esc(subjBasis)}</dd></div>${D.newListing ? `<div><dt>Report type</dt><dd>New listing (address): nothing about current earnings</dd></div>` : `<div><dt>Tier</dt><dd>By numbers: ${TIERS[D.tierNum] || '—'} · By look: ${D.tierLook >= 0 ? TIERS[D.tierLook] : 'no photos to score'}</dd></div>`}<div><dt>MRG target</dt><dd>${esc(D.scen[2].range)} (the top ${D.luxN} comps)</dd></div><div><dt>Features page</dt><dd>${D.features.length} row${D.features.length === 1 ? '' : 's'} backed by data${D.features.length < 4 ? ', so it’s folded into page 4' : ''}${r.proChecked ? '' : ' · photo check incomplete, so no professional photos row'}</dd></div><div><dt>Seasonality</dt><dd>${D.season ? 'AirROI monthly data' : 'Hidden: no AirROI monthly data'}</dd></div><div><dt>Map</dt><dd>${r.map === 'OK' ? 'Google Static Maps' : esc(mapShort || 'Not shown')}</dd></div><div><dt>Comp range</dt><dd>${esc(pick.rangeKm || '?')} km${pick.rangeAuto ? ` (Auto: ${pick.typeClass === 'house' ? 'house' : pick.typeClass === 'condo' ? 'condo or apartment' : 'type unknown'})` : ' (picked)'}</dd></div><div><dt>AirROI calls</dt><dd>${r.airroiCalls}</dd></div><div><dt>Cover</dt><dd>${esc(({ uploaded: 'Uploaded photo', listing: 'Listing photo', streetview: 'Street View', none: 'No photo' })[(r.cover || {}).source] || 'No photo')}${(r.cover || {}).streetview === 'REQUEST_DENIED' ? ' · Street View not enabled on the key' : ''}</dd></div></dl>
   <h4>Checks</h4><ul class="qc">${checks.map(([okk, t]) => `<li class="${okk ? '' : 'w'}">${okk ? ic('check', 'xs') : ic('circ', 'xs')}${esc(t)}</li>`).join('')}</ul>
   <label for="nt" class="h4">Notes</label><textarea class="input" id="nt" data-k="notes" placeholder="Only MRG sees this">${esc(r.notes || '')}</textarea></aside>`;
     const status = r.status === 'sent' ? chip('Sent', 155, .13) : proofOk ? chip('Ready to send', 255, .14) : chip('Ready for review', 65, .14);
@@ -156,6 +161,7 @@ ${delAsk()} <div class="rgrid">${pagesNav}<div class="pv"><div class="pframe ${S
     f.style.height = (1056 * sc) + 'px';
     const p = $('.pscale'); if (p) { p.style.transform = `scale(${sc})`; p.style.transformOrigin = '0 0'; p.style.width = '816px'; }
     root.querySelectorAll('.pscale [data-edit]').forEach(e => { e.contentEditable = S.edit ? 'true' : 'false'; });
+    const sc2 = $('.pscale'); if (sc2) { fillPages(sc2); document.fonts && document.fonts.ready.then(() => { if ($('.pscale') === sc2) fillPages(sc2); }); sc2.querySelectorAll('img').forEach(im => { if (!im.complete) im.addEventListener('load', () => fillPages(sc2), { once: true }); }); }
   }
   const onResize = () => { if (S.view === 'review') fit(); };
   addEventListener('resize', onResize);
@@ -176,7 +182,7 @@ ${delAsk()} <div class="rgrid">${pagesNav}<div class="pv"><div class="pframe ${S
     const d = await host.get({ id });
     S.cur = summary(d.report);
     S.delAsk = false;
-    S.view = view || (S.cur.status === 'needs_data' ? 'few' : S.cur.stopped ? 'stopped' : S.cur.data && !S.cur.nextStep ? 'review' : 'stopped');
+    S.view = view || (S.cur.status === 'needs_data' ? 'few' : S.cur.stopped ? 'stopped' : (S.cur.data || S.cur.oldLayout) && !S.cur.nextStep ? 'review' : 'stopped');
     draw();
   }
   async function runSteps(from = 0) {
@@ -217,7 +223,7 @@ ${delAsk()} <div class="rgrid">${pagesNav}<div class="pv"><div class="pframe ${S
     return new Promise((resolve) => {
       const f = document.createElement('iframe');
       f.setAttribute('aria-hidden', 'true');
-      f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+      f.style.cssText = 'position:fixed;left:-10000px;top:0;width:816px;height:1056px;border:0;visibility:hidden';
       document.body.appendChild(f);
       const done = () => { setTimeout(() => f.remove(), 1000); resolve(); };
       f.onload = async () => {
@@ -230,6 +236,7 @@ ${delAsk()} <div class="rgrid">${pagesNav}<div class="pv"><div class="pframe ${S
           ...bgs.map(u => new Promise(r => { const im = new Image(); im.onload = im.onerror = r; im.src = u.replace(/%20/g, ' '); })),
           d.fonts ? d.fonts.ready : null,
         ]);
+        fillPages(d);
         f.contentWindow.focus();
         f.contentWindow.print();
         done();
@@ -266,6 +273,11 @@ ${delAsk()} <div class="rgrid">${pagesNav}<div class="pv"><div class="pframe ${S
     if (a === 'r-retry') { runSteps(S.cur.failedStep ?? STEP_INDEX[S.cur.nextStep] ?? 0); return; }
     if (a === 'r-wider') {
       try { await host.post({ op: 'range', id: S.cur.id, range_km: Number(b.dataset.v) }); S.el = 0; S.cur.pick = null; runSteps(1); }
+      catch (err) { fail(err); }
+      return;
+    }
+    if (a === 'r-rebuild') {
+      try { await host.post({ op: 'rebuild', id: S.cur.id }); S.el = 0; S.cur.pick = null; runSteps(1); }
       catch (err) { fail(err); }
       return;
     }
