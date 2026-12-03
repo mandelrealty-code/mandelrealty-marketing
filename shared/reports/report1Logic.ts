@@ -170,6 +170,15 @@ export function pickComps(subject: Subject, rows: Listing[], opts: { rangeKm?: n
   return { kept: chosen, found, excluded, radiusLabel: `within ${km} km`, rangeKm: km, farthestKm: farthest ? Math.round(farthest / 100) / 10 : null };
 }
 
+/** AI copy for page 5 may not carry figures: drop any sentence with a dollar amount (the page states the target itself). */
+export function withoutDollarFigures(text: string): string {
+  return String(text || "")
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => !/\$\s?\d|\d\s?(k|K)\b|\bdollars?\b/.test(sentence))
+    .join(" ")
+    .trim();
+}
+
 /** Revenue percentile → tier index (0 Below average, 1 Average, 2 Mid to upper, 3 Upper scale / Luxury). */
 export function tierOf(percentile: number): number {
   if (percentile >= 90) return 3;
@@ -282,8 +291,9 @@ export function buildFigures(input: {
   const tierNum = tierOf(pct);
   const rank = [...C.map((c) => c.revenue ?? 0), subjRev].sort((a, b) => b - a).indexOf(subjRev) + 1;
   const luxury = C.slice(0, Math.min(2, C.length));
-  const luxLow = Math.min(...luxury.map((c) => c.revenue ?? 0)) * 0.97;
-  const luxHigh = Math.max(...luxury.map((c) => c.revenue ?? 0)) * 1.03;
+  /* The MRG target: exactly what the top comps (Upper scale / Luxury) earn, used on page 4, the gap and page 5. */
+  const luxLow = Math.min(...luxury.map((c) => c.revenue ?? 0));
+  const luxHigh = Math.max(...luxury.map((c) => c.revenue ?? 0));
   /* Upper tier: the comps just below the luxury benchmark (70th percentile up to the best of the rest). */
   const rest = C.filter((c) => !luxury.includes(c)).map((c) => c.revenue ?? 0).sort((a, b) => a - b);
   const restQ = (p: number) => (rest.length ? rest[Math.min(rest.length - 1, Math.max(0, Math.round((p / 100) * (rest.length - 1))))] : q(70));
@@ -381,8 +391,9 @@ export function buildNewListingFigures(input: { bedrooms: number; comps: CompPic
   const occLow = pctile(occs, 25), occHigh = pctile(occs, 75);
   // Scenarios: typical (40th to 60th), well set up (just below the top), MRG setup (the top comps).
   const luxury = C.slice(0, Math.min(2, C.length));
-  const luxLow = Math.min(...luxury.map((c) => c.revenue ?? 0)) * 0.97;
-  const luxHigh = Math.max(...luxury.map((c) => c.revenue ?? 0)) * 1.03;
+  /* The MRG target: exactly what the top comps (Upper scale / Luxury) earn, used on page 4, the gap and page 5. */
+  const luxLow = Math.min(...luxury.map((c) => c.revenue ?? 0));
+  const luxHigh = Math.max(...luxury.map((c) => c.revenue ?? 0));
   const typLow = pctile(revs, 40), typHigh = Math.max(pctile(revs, 60), typLow * 1.08);
   const rest = C.filter((c) => !luxury.includes(c)).map((c) => c.revenue ?? 0).sort((a, b) => a - b);
   const upLow = Math.max(typHigh, pctile(rest, 70));

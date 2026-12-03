@@ -10,7 +10,7 @@
 import { getSupabaseAdmin } from "../supabase.js";
 import { airroiRawGet, extractAirbnbListingId, mapAirroiListing } from "../airroi.js";
 import { R1_LOGO, type R1Data, type R1Text } from "./report1Pages.js";
-import { RANGE_STEPS_KM, buildFigures, buildNewListingFigures, compsSubtitle, parseOwnerActuals, pickComps, rangeKmFor, readListing, typeClassOf, type Listing } from "./report1Logic.js";
+import { RANGE_STEPS_KM, buildFigures, buildNewListingFigures, withoutDollarFigures, compsSubtitle, parseOwnerActuals, pickComps, rangeKmFor, readListing, typeClassOf, type Listing } from "./report1Logic.js";
 
 export const BUCKET = "client-reports";
 const PROOF_BEFORE = "proof/before";
@@ -426,12 +426,12 @@ Return {"tier":0-3,"byLook":"one or two sentences on how it looks to a guest","w
     if (doc.newListing) {
       /* A new listing: the copy may only describe what homes like this earn and how setup changes it. */
       const ask = `Facts: a new short-term rental that is not listed yet, ${res.bedrooms} bedrooms. Similar homes ${pick.radiusLabel} earn ${doc.earnRange} a year (lowest to top). Typical setup: ${doc.scenarios[0][1]}. Well set up: ${doc.scenarios[1][1]}. MRG setup: ${doc.scenarios[2][1]}. Visual changes noted: ${(look.gaps || []).join("; ") || "none"}.
-Never say or imply the owner earns anything today or has a listing. Return {"changes":"one sentence on what an MRG setup includes for a home like this"}`;
+Never say or imply the owner earns anything today or has a listing. Do not mention any dollar amounts. Return {"changes":"one sentence on what an MRG setup includes for a home like this"}`;
       const out = await claudeJson<Record<string, string>>(RULES, ask);
       const T: R1Text = { ...(r.page_text || {}) };
       const set = (k: string, v: string | undefined) => { if (v && !T[k]) T[k] = v; };
       set("p3.title", compsSubtitle(Number(res.bedrooms), "home", Number(pick.rangeKm) || 1));
-      set("p6.changes", out?.changes || "");
+      set("p6.changes", withoutDollarFigures(out?.changes || ""));
       doc.page6.gaps = [...new Set([...(look.gaps || []), ...doc.page6.gaps])].slice(0, 5);
       tiers.doc = doc;
       tiers.written = true;
@@ -439,7 +439,7 @@ Never say or imply the owner earns anything today or has a listing. Return {"cha
       return { status: r.status };
     }
     const ask = `Facts: the owner's place ranks ${F.rank} of ${F.of} comparable ${res.bedrooms}-bedroom listings ${pick.radiusLabel} by 12-month revenue (about the ${F.percentile}th percentile). ${F.aboveYou} listings earn more; the top one earns about ${F.topVsYouPct}% more. Today: ${doc.today.revenue}. Upper tier: ${doc.scenarios[1][1]}. Luxury tier: ${doc.scenarios[2][1]}. Yearly gap: ${doc.gap}.${doc.twin ? ` A twin listing (${doc.twin.name}) with the same bedrooms and bathrooms earns ${F.twinMoreRange} more per year.` : ""} Visual gaps: ${(look.gaps || []).join("; ") || "none noted"}.
-Return {"byNumbers":"one sentence on where it ranks by revenue","rank":"one or two sentences for 'Where you rank'","changes":"one sentence on what changes in the MRG version"${doc.twin ? `,"twinLead":"two sentences: on paper it's the same unit, yet it earns ${F.twinMoreRange} more per year; here's why"` : ""}}`;
+Return {"byNumbers":"one sentence on where it ranks by revenue","rank":"one or two sentences for 'Where you rank'","changes":"one sentence on what changes in the MRG version, with no dollar amounts"${doc.twin ? `,"twinLead":"two sentences: on paper it's the same unit, yet it earns ${F.twinMoreRange} more per year; here's why"` : ""}}`;
     const out = await claudeJson<Record<string, string>>(RULES, ask);
     const T: R1Text = { ...(r.page_text || {}) };
     const set = (k: string, v: string | undefined) => { if (v && !T[k]) T[k] = v; };
@@ -448,7 +448,7 @@ Return {"byNumbers":"one sentence on where it ranks by revenue","rank":"one or t
     set("p3.rank", out?.rank || `${F.rank} of ${F.of}.`);
     /* The comps page title states the range used, e.g. "Comparable 5-bed homes within 10 km". */
     set("p3.title", compsSubtitle(Number(res.bedrooms), String((res.subject as Listing | null)?.propertyType || ""), Number(pick.rangeKm) || 1));
-    set("p6.changes", out?.changes || "");
+    set("p6.changes", withoutDollarFigures(out?.changes || ""));
     if (doc.twin) {
       set("p5.lead", out?.twinLead || "");
       const tw = look.twin || {};

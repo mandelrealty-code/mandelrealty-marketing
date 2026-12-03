@@ -153,7 +153,8 @@ export function pages(D: R1Data, T: R1Text): string[] {
   const R = D.page6;
   P.push(`<section class="rp-page">${head("Your unit, the MRG version", "p6.title", R.rendering ? "Your living room, redesigned" : "What the top listing does differently")}
   <div class="rp-rend">${img(R.rendering || R.topPhoto, "", "big")}${R.rendering ? '<span class="rp-lbl">Concept rendering – for illustration</span>' : `<span class="rp-lbl">${esc(R.topName)}</span>`}</div>
-  ${ed("p6.lead", R.rendering ? "This is what we can create from your unit, built to compete with or outperform the top listing above." : D.newListing ? "This is the top home like yours nearby. Here’s what it does well." : "This is the top listing near you. Here’s what it does that yours doesn’t yet.", "p", "rp-lead")}
+  ${ed("p6.lead", R.rendering ? "This is what we can create from your unit, built to compete with or outperform the top listing above." : D.newListing ? "This is the top home near you, and what makes it earn more." : "This is the top listing near you. Here’s what it does that yours doesn’t yet.", "p", "rp-lead")}
+  ${D.scenarios[2] ? `<div class="rp-rank"><b>MRG target:</b> ${esc(D.scenarios[2][1])} a year, the range the top ${D.newListing ? "homes" : "listings"} nearby are earning (Upper scale / Luxury).</div>` : ""}
   <div class="rp-two"><div><b>Same as today</b><p>Walls, windows and layout stay exactly as they are. No construction.</p></div><div><b>What changes</b>${R.gaps.length ? `<ul>${R.gaps.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>` : ""}${ed("p6.changes", "", "p")}</div></div>
   ${D.newListing && !R.todayPhoto
     ? (R.topUrl && !R.rendering ? `<p class="rp-cap">Top listing: <a href="${esc(R.topUrl)}">${esc(shortLink(R.topUrl))}</a></p>` : "")

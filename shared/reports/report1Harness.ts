@@ -1,5 +1,5 @@
 /** Report 1 rules and pages. No database, no network. Placeholder listings only (Test House, example ids). */
-import { autoRangeKm, buildFigures, buildNewListingFigures, compsSubtitle, parseOwnerActuals, pickComps, rangeKmFor, readListing, widerRangeKm, type Listing } from "./report1Logic.js";
+import { autoRangeKm, buildFigures, buildNewListingFigures, withoutDollarFigures, compsSubtitle, parseOwnerActuals, pickComps, rangeKmFor, readListing, widerRangeKm, type Listing } from "./report1Logic.js";
 import { DISCLAIMER, documentHtml, pages, type R1Data } from "./report1Pages.js";
 import { readFileSync } from "node:fs";
 
@@ -144,6 +144,26 @@ if (!/Number\(I\.lat\)/.test(server)) fail("the picked address location is used"
   const LP = pages(data, {});
   if (!/Where you rank/.test(LP[2]) || !/on the table/.test(LP[3]) || !/Your property today/.test(LP[1])) fail("listing-link pages are unchanged");
 }
+// The MRG target is exactly the top comps' range (Upper scale / Luxury): page 4, the gap and page 5 agree.
+{
+  const lux = pick.kept.slice(0, 2).map((c) => c.revenue ?? 0);
+  const target = `$${Math.min(...lux).toLocaleString("en-US")} to $${Math.max(...lux).toLocaleString("en-US")}`;
+  eq(D.scenarios[2][1], target, "listing report: luxury scenario is the top comps' range");
+  const nlDoc = buildNewListingFigures({ bedrooms: 2, comps: pick.kept }).doc;
+  eq(nlDoc.scenarios[2][1], target, "new listing: MRG setup is the top comps' range");
+  const P6 = pages(data, {})[5];
+  if (!P6.includes(`MRG target:</b> ${target}`)) fail("page 5 (MRG version) states the top comps' range as the target");
+  const hi = Math.max(...lux), todayLow = Number(D.today.revenue.split(" to ")[0].replace(/[^0-9]/g, ""));
+  const gapHigh = Number(D.gap.split(" to ")[1].replace(/[^0-9]/g, ""));
+  if (Math.abs(gapHigh - Math.round((hi - todayLow * 1) / 1000) * 1000) > 2000) fail("the gap uses the same top comps range: " + D.gap);
+  eq(withoutDollarFigures("It moves your listing into the $64,000 to $65,000 tier. Warmer lighting and art."), "Warmer lighting and art.", "AI page 5 text drops sentences with dollar figures");
+  const NL6 = pages({ ...data, ...nlDoc, hasListing: false, newListing: true, page6: { ...nlDoc.page6, rendering: "", todayPhoto: "" } }, {})[4];
+  if (!NL6.includes("This is the top home near you, and what makes it earn more.")) fail("new listing page 5 wording");
+  if (/rp-small|doesn’t yet|Today, from your photos/.test(NL6)) fail("new listing page 5 has no empty photo box and no 'yours doesn't yet'");
+  const NL6p = pages({ ...data, ...nlDoc, hasListing: false, newListing: true, page6: { ...nlDoc.page6, rendering: "", todayPhoto: "https://example.com/p.jpg" } }, {})[4];
+  if (!/rp-small/.test(NL6p)) fail("new listing page 5 shows the photo slot when a photo was uploaded");
+}
+
 // The range is exactly the one picked (never widened on its own) and the bedroom count is the one entered.
 {
   const step = server.slice(server.indexOf("export async function runStep"), server.indexOf('if (step === "score")'));
