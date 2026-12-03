@@ -1,5 +1,5 @@
 /** Report 1 rules and pages. No database, no network. Placeholder listings only (Test House, example ids). */
-import { autoRangeKm, buildFigures, compsSubtitle, parseOwnerActuals, pickComps, rangeKmFor, readListing, widerRangeKm, type Listing } from "./report1Logic.js";
+import { autoRangeKm, buildFigures, buildNewListingFigures, compsSubtitle, parseOwnerActuals, pickComps, rangeKmFor, readListing, widerRangeKm, type Listing } from "./report1Logic.js";
 import { DISCLAIMER, documentHtml, pages, type R1Data } from "./report1Pages.js";
 import { readFileSync } from "node:fs";
 
@@ -125,5 +125,31 @@ if (!/storage\.from\(BUCKET\)\.remove/.test(del) || !/from\("client_reports"\)\.
 if (/PROOF_BEFORE|PROOF_AFTER|proof\//.test(del)) fail("delete must not touch the shared proof screenshots");
 // A picked address suggestion skips the server geocode.
 if (!/Number\(I\.lat\)/.test(server)) fail("the picked address location is used");
+
+// New listing (address): what a home like this could earn; never what the owner earns now.
+{
+  const nl = buildNewListingFigures({ bedrooms: 2, comps: pick.kept }).doc;
+  const nlData: R1Data = { ...data, ...nl, hasListing: false, newListing: true, title: "", address: "1 Example Street, Toronto", page6: { ...nl.page6, rendering: "", todayPhoto: "" } };
+  const NP = pages(nlData, {});
+  const all = NP.join(" ");
+  if (NP.length !== 8) fail("a new listing has no twin page");
+  if (!NP[1].includes("What your property could earn") || !NP[1].includes("Expected 12-month revenue")) fail("new listing page 2");
+  if (/rp-ladder|By numbers|Where you rank|Your property today|stands today/.test(all)) fail("a new listing shows no ranking or current standing");
+  if (/class="you"|This report/.test(NP[2])) fail("a new listing has no 'Your property' row in the comps table");
+  if (!/What similar homes earn:/.test(NP[2])) fail("page 3 says what similar homes earn");
+  if (!/Typical setup/.test(NP[3]) || !/Well set up/.test(NP[3]) || !/MRG setup/.test(NP[3]) || !/Set up right, homes like yours earn about .* a year/.test(NP[3])) fail("page 4 launch scenarios and headline");
+  if (/on the table|yearly gap|earns today|where your place earns|you earn|currently earn/i.test(all)) fail("a new listing never implies current earnings");
+  for (const v of [nl.today.revenue, nl.today.adr, nl.today.occ, ...nl.scenarios.map((x) => x[1])]) if (!/ to /.test(v)) fail("new listing figures are ranges: " + v);
+  // Listing-link reports keep their pages.
+  const LP = pages(data, {});
+  if (!/Where you rank/.test(LP[2]) || !/on the table/.test(LP[3]) || !/Your property today/.test(LP[1])) fail("listing-link pages are unchanged");
+}
+// The range is exactly the one picked (never widened on its own) and the bedroom count is the one entered.
+{
+  const step = server.slice(server.indexOf("export async function runStep"), server.indexOf('if (step === "score")'));
+  if (/widerRangeKm|rangeKm:\s*\w+\s*\+|RANGE_STEPS_KM\.find/.test(step)) fail("runStep must never widen the range itself");
+  if (!/rangeKmFor\(I\.rangeKm/.test(step)) fail("the comps step uses the picked range");
+  if (!/subject\?\.bedrooms \|\| Number\(I\.bedrooms\)/.test(step)) fail("address reports use the bedrooms entered");
+}
 
 console.log("Report 1 harness passed.");

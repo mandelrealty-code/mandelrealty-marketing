@@ -363,3 +363,76 @@ export function buildFigures(input: {
     },
   };
 }
+
+/**
+ * Address only: a new listing that isn't live yet. Everything comes from the comps; nothing says or implies the owner
+ * earns anything today. Page 2: expected range for a home like this. Page 3: comps only (no "you" row) and what they
+ * earn, lowest to top. Page 4: Typical setup (average comps), Well set up (mid to upper), MRG setup (top comps).
+ */
+export function buildNewListingFigures(input: { bedrooms: number; comps: CompPick["kept"] }): Built {
+  const C = input.comps;
+  const revs = C.map((c) => c.revenue ?? 0).sort((a, b) => a - b);
+  const pctile = (arr: number[], p: number) => (arr.length ? arr[Math.min(arr.length - 1, Math.max(0, Math.round((p / 100) * (arr.length - 1))))] : 0);
+  const adrs = C.map((c) => c.adr ?? 0).filter(Boolean).sort((a, b) => a - b);
+  const occs = C.map((c) => c.occupancy ?? 0).filter(Boolean).sort((a, b) => a - b);
+  // Expected for a home like this: the middle of the comps (25th to 75th percentile).
+  const expLow = pctile(revs, 25), expHigh = Math.max(pctile(revs, 75), expLow * 1.08);
+  const adrLow = pctile(adrs, 25), adrHigh = pctile(adrs, 75);
+  const occLow = pctile(occs, 25), occHigh = pctile(occs, 75);
+  // Scenarios: typical (40th to 60th), well set up (just below the top), MRG setup (the top comps).
+  const luxury = C.slice(0, Math.min(2, C.length));
+  const luxLow = Math.min(...luxury.map((c) => c.revenue ?? 0)) * 0.97;
+  const luxHigh = Math.max(...luxury.map((c) => c.revenue ?? 0)) * 1.03;
+  const typLow = pctile(revs, 40), typHigh = Math.max(pctile(revs, 60), typLow * 1.08);
+  const rest = C.filter((c) => !luxury.includes(c)).map((c) => c.revenue ?? 0).sort((a, b) => a - b);
+  const upLow = Math.max(typHigh, pctile(rest, 70));
+  const upHigh = Math.min(Math.max(rest[rest.length - 1] ?? upLow, upLow * 1.08), luxLow);
+  const comps: R1Comp[] = C.map((c) => ({
+    name: c.name, url: c.url, beds: c.bedrooms, revenue: kShort(c.revenue ?? 0), adr: c.adr ? money(c.adr) : "—",
+    occ: c.occupancy ? `${Math.round(c.occupancy * 100)}%` : "—", rating: c.rating ? c.rating.toFixed(2) : "—",
+    tier: luxury.includes(c) ? 3 : Math.min(2, tierOf(percentileOf(c.revenue ?? 0, revs))), photo: c.photos[0] || "",
+  }));
+  const kMax = Math.ceil((luxHigh * 1.05) / 1000);
+  /* Always a real range: when the comps agree, widen by 3 points either side. */
+  const pctRange = (a: number, b: number) => {
+    let lo = Math.round(a * 100), hi = Math.round(Math.max(b, a) * 100);
+    if (hi - lo < 4) { lo = Math.max(0, lo - 3); hi = Math.min(100, hi + 3); }
+    return `${lo}% to ${hi}%`;
+  };
+  const top = C[0];
+  const doc = {
+    hasListing: false,
+    newListing: true,
+    earnRange: `${money(revs[0] ?? 0)} to ${money(revs[revs.length - 1] ?? 0)}`,
+    actuals: null,
+    today: {
+      revenue: range(expLow, expHigh),
+      adr: adrs.length ? `${money(adrLow)} to ${money(Math.max(adrHigh, adrLow + 10))}` : "—",
+      occ: occs.length ? pctRange(occLow, occHigh) : "—",
+    },
+    tierNum: -1,
+    tierLook: -1,
+    comps,
+    scenarios: [
+      ["Typical setup", range(typLow, typHigh), "What an average home like this earns", "Average comps"],
+      ["Well set up", range(upLow, upHigh), "Cohesive design, pro photos, strong reviews", "Mid to upper"],
+      ["MRG setup", range(luxLow, luxHigh), `Based on the top ${luxury.length} comparable${luxury.length === 1 ? "" : "s"}`, "Top 5 to 10%"],
+    ] as [string, string, string, string][],
+    bars: [
+      ["Typical setup", Math.round(typLow / 1000), Math.round(typHigh / 1000)],
+      ["Well set up", Math.round(upLow / 1000), Math.round(upHigh / 1000)],
+      ["MRG setup", Math.round(luxLow / 1000), Math.round(luxHigh / 1000)],
+    ] as [string, number, number][],
+    barMax: Math.max(10, kMax),
+    gap: range(Math.max(0, luxLow - typHigh), Math.max(luxLow - typHigh + 1000, luxHigh - typLow)),
+    twin: null,
+    page6: { topPhoto: top?.photos[0] || "", topName: top?.name || "", topUrl: top?.url || "", gaps: [] as string[] },
+  };
+  return {
+    doc,
+    twinId: null,
+    luxury,
+    subjectRevenue: 0,
+    facts: { newListing: true, of: C.length, lowest: revs[0] ?? 0, top: revs[revs.length - 1] ?? 0 },
+  };
+}

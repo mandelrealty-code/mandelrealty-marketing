@@ -10,7 +10,7 @@
 import { getSupabaseAdmin } from "../supabase.js";
 import { airroiRawGet, extractAirbnbListingId, mapAirroiListing } from "../airroi.js";
 import { R1_LOGO, type R1Data, type R1Text } from "./report1Pages.js";
-import { RANGE_STEPS_KM, buildFigures, compsSubtitle, parseOwnerActuals, pickComps, rangeKmFor, readListing, typeClassOf, type Listing } from "./report1Logic.js";
+import { RANGE_STEPS_KM, buildFigures, buildNewListingFigures, compsSubtitle, parseOwnerActuals, pickComps, rangeKmFor, readListing, typeClassOf, type Listing } from "./report1Logic.js";
 
 export const BUCKET = "client-reports";
 const PROOF_BEFORE = "proof/before";
@@ -364,6 +364,16 @@ export async function runStep(reportId: string, step: Step): Promise<{ status: R
       await patch(reportId, { comps: pick.kept, tiers, status: "needs_data" });
       return { status: "needs_data", message: "Not enough comparable listings" };
     }
+    /* Address only = a new listing that isn't live yet: figures come from the comps alone (no owner earnings). */
+    if (I.mode === "addr") {
+      const built = buildNewListingFigures({ bedrooms: Number(res.bedrooms), comps: pick.kept });
+      tiers.doc = built.doc;
+      tiers.facts = built.facts;
+      tiers.twinId = null;
+      delete tiers.actuals;
+      await patch(reportId, { comps: pick.kept, tiers });
+      return { status: r.status };
+    }
     let actuals: { revenue: number; nights: number | null } | null = null;
     if (r.files?.actuals) {
       const { data } = await db().storage.from(BUCKET).download(r.files.actuals);
@@ -413,6 +423,21 @@ Return {"tier":0-3,"byLook":"one or two sentences on how it looks to a guest","w
     const F = (tiers.facts || {}) as Record<string, unknown>;
     const look = (tiers.look || {}) as { byLook?: string; gaps?: string[]; twin?: Record<string, string> | null };
     const pick = (tiers.pick || {}) as { radiusLabel?: string; kept?: number; rangeKm?: number };
+    if (doc.newListing) {
+      /* A new listing: the copy may only describe what homes like this earn and how setup changes it. */
+      const ask = `Facts: a new short-term rental that is not listed yet, ${res.bedrooms} bedrooms. Similar homes ${pick.radiusLabel} earn ${doc.earnRange} a year (lowest to top). Typical setup: ${doc.scenarios[0][1]}. Well set up: ${doc.scenarios[1][1]}. MRG setup: ${doc.scenarios[2][1]}. Visual changes noted: ${(look.gaps || []).join("; ") || "none"}.
+Never say or imply the owner earns anything today or has a listing. Return {"changes":"one sentence on what an MRG setup includes for a home like this"}`;
+      const out = await claudeJson<Record<string, string>>(RULES, ask);
+      const T: R1Text = { ...(r.page_text || {}) };
+      const set = (k: string, v: string | undefined) => { if (v && !T[k]) T[k] = v; };
+      set("p3.title", compsSubtitle(Number(res.bedrooms), "home", Number(pick.rangeKm) || 1));
+      set("p6.changes", out?.changes || "");
+      doc.page6.gaps = [...new Set([...(look.gaps || []), ...doc.page6.gaps])].slice(0, 5);
+      tiers.doc = doc;
+      tiers.written = true;
+      await patch(reportId, { tiers, page_text: T });
+      return { status: r.status };
+    }
     const ask = `Facts: the owner's place ranks ${F.rank} of ${F.of} comparable ${res.bedrooms}-bedroom listings ${pick.radiusLabel} by 12-month revenue (about the ${F.percentile}th percentile). ${F.aboveYou} listings earn more; the top one earns about ${F.topVsYouPct}% more. Today: ${doc.today.revenue}. Upper tier: ${doc.scenarios[1][1]}. Luxury tier: ${doc.scenarios[2][1]}. Yearly gap: ${doc.gap}.${doc.twin ? ` A twin listing (${doc.twin.name}) with the same bedrooms and bathrooms earns ${F.twinMoreRange} more per year.` : ""} Visual gaps: ${(look.gaps || []).join("; ") || "none noted"}.
 Return {"byNumbers":"one sentence on where it ranks by revenue","rank":"one or two sentences for 'Where you rank'","changes":"one sentence on what changes in the MRG version"${doc.twin ? `,"twinLead":"two sentences: on paper it's the same unit, yet it earns ${F.twinMoreRange} more per year; here's why"` : ""}}`;
     const out = await claudeJson<Record<string, string>>(RULES, ask);
@@ -434,6 +459,7 @@ Return {"byNumbers":"one sentence on where it ranks by revenue","rank":"one or t
     }
     doc.page6.gaps = [...new Set([...(look.gaps || []), ...doc.page6.gaps])].slice(0, 5);
     tiers.doc = doc;
+    tiers.written = true;
     await patch(reportId, { tiers, page_text: T });
     return { status: r.status };
   }
@@ -523,7 +549,7 @@ export async function setReportRange(id: string, km: number): Promise<{ rangeKm:
   if (!(RANGE_STEPS_KM as readonly number[]).includes(km)) throw new Error("Pick 1, 3, 5, 10 or 25 km.");
   const r = await row(id);
   const tiers = { ...(r.tiers || {}) };
-  for (const k of ["pick", "doc", "facts", "twinId", "look", "actuals", "stopped"]) delete tiers[k];
+  for (const k of ["pick", "doc", "facts", "twinId", "look", "actuals", "stopped", "written"]) delete tiers[k];
   await patch(id, { inputs: { ...r.inputs, rangeKm: km }, tiers, page_text: {}, comps: [], status: "draft" });
   return { rangeKm: km };
 }
@@ -556,7 +582,7 @@ function nextStep(r: Row): Step | null {
   if (!r.tiers?.pick) return "comps";
   if (r.status === "needs_data") return null;
   if (!r.tiers?.look) return "score";
-  if (!r.page_text?.["p2.byNumbers"]) return "write";
+  if (!r.tiers?.written && !r.page_text?.["p2.byNumbers"]) return "write";
   if (r.status === "draft") return "render";
   return null;
 }

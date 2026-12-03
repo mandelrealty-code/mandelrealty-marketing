@@ -30,6 +30,10 @@ export type R1Data = {
   address: string;
   date: string;
   hasListing: boolean;
+  /** Address only: a new listing that isn't live yet. No current revenue, no ranking, no "you" row anywhere. */
+  newListing?: boolean;
+  /** New listing: what similar homes earn, lowest to top ("$31,000 to $76,000"). */
+  earnRange?: string;
   coverPhoto: string;
   /** "© Google" on a Street View cover; "" otherwise. */
   coverCredit?: string;
@@ -101,6 +105,12 @@ export function pages(D: R1Data, T: R1Text): string[] {
     : nl
       ? "There is no live listing yet, so these are estimates from similar units nearby."
       : "Estimated from AirROI data for your listing. Send your last 12 months and we’ll use your real numbers.";
+  if (D.newListing) {
+    P.push(`<section class="rp-page">${head("Your property’s potential", "p2.title", "What your property could earn")}
+  <div class="rp-stats">${[["Expected 12-month revenue", D.today.revenue], ["Nightly rate", D.today.adr], ["Occupancy", D.today.occ]].map(([l, v]) => `<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join("")}</div>
+  ${ed("p2.note", "There is no live listing yet. These ranges are for a home like this, from similar homes nearby with the same number of bedrooms that are booking today.", "p", "rp-note")}
+  ${foot(2, true)}</section>`);
+  } else {
   P.push(`<section class="rp-page">${head("Your property today", "p2.title", "Where your place stands today")}
   <div class="rp-stats">${[[statLabel, D.actuals ? D.actuals.revenue : D.today.revenue], ["Average nightly rate", D.today.adr], ["Occupancy", D.today.occ]].map(([l, v]) => `<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join("")}</div>
   ${ed("p2.note", noteDefault, "p", "rp-note")}
@@ -108,18 +118,26 @@ export function pages(D: R1Data, T: R1Text): string[] {
   <div class="rp-ladder">${TIERS.slice().reverse().map((t, ri) => { const i = 3 - ri; return `<div class="rp-rung ${i === 3 ? "top" : ""}"><span class="rp-tn">${t}</span><span class="rp-tw">${TIER_BANDS[i]}</span><span class="rp-mk">${D.tierNum === i ? '<i class="n">By numbers</i>' : ""}${D.tierLook === i ? '<i class="l">By look</i>' : ""}</span></div>`; }).join("")}</div>
   <div class="rp-two"><div><b>By numbers</b>${ed("p2.byNumbers", "", "p")}</div><div><b>By look</b>${ed("p2.byLook", "", "p")}</div></div>
   ${foot(2, true)}</section>`);
+  }
 
   P.push(`<section class="rp-page">${head("Your market and comparables", "p3.title", "Comparable listings nearby")}
   ${ed("p3.note", "Active in the last 12 months, 10+ reviews, same bedroom count, similar guests and bathrooms. Ranked by 12-month revenue.", "p", "rp-note")}
   <table class="rp-tbl"><thead><tr><th>Listing</th><th>Beds</th><th>Revenue</th><th>ADR</th><th>Occ.</th><th>Rating</th><th>Tier</th></tr></thead><tbody>
   ${D.comps.map((c) => `<tr class="${c.you ? "you" : ""}"><td><span class="rp-cm"><i style="background:#e4e4e0${c.photo ? ` url('${cssUrl(c.photo)}') center/cover` : ""}"></i><span><b>${esc(c.name)}</b>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(shortLink(c.url))}</a>` : "<em>This report</em>"}</span></span></td><td>${esc(c.beds)}</td><td>${esc(c.revenue)}</td><td>${esc(c.adr)}</td><td>${esc(c.occ)}</td><td>${esc(c.rating)}</td><td><span class="rp-tier t${c.tier}">${TIERS[c.tier]}</span></td></tr>`).join("")}</tbody></table>
-  <div class="rp-rank"><b>Where you rank:</b> ${ed("p3.rank", "")}</div>${foot(3, true)}</section>`);
+  ${D.newListing
+    ? `<div class="rp-rank"><b>What similar homes earn:</b> ${ed("p3.earn", `${D.earnRange || ""} a year, from the lowest to the top of these listings.`)}</div>`
+    : `<div class="rp-rank"><b>Where you rank:</b> ${ed("p3.rank", "")}</div>`}${foot(3, true)}</section>`);
 
-  P.push(`<section class="rp-page">${head("Your revenue potential", "p4.title", `You’re leaving about ${D.gap} per year on the table`)}
-  ${ed("p4.note", "Three scenarios for the next 12 months. The luxury scenario uses what the top comparables earn today.", "p", "rp-note")}
+  P.push(`<section class="rp-page">${D.newListing
+    ? `${head("Your revenue potential", "p4.title", `Set up right, homes like yours earn about ${D.scenarios[2] ? D.scenarios[2][1] : ""} a year`)}
+  ${ed("p4.note", "Three ways to launch, for the first 12 months. The MRG setup uses what the top comparable homes earn today.", "p", "rp-note")}`
+    : `${head("Your revenue potential", "p4.title", `You’re leaving about ${D.gap} per year on the table`)}
+  ${ed("p4.note", "Three scenarios for the next 12 months. The luxury scenario uses what the top comparables earn today.", "p", "rp-note")}`}
   <div class="rp-scen">${D.scenarios.map((s, i) => `<div class="rp-sc ${i === 2 ? "lux" : ""}"><span class="rp-sk">${esc(s[0])}</span><b>${esc(s[1])}</b><small>per year</small><p>${esc(s[2])}</p><span class="rp-st">${esc(s[3])}</span></div>`).join("")}</div>
   <div class="rp-bars">${D.bars.map(([l, a, b]) => `<div class="rp-bar"><span>${esc(l)}</span><span class="rp-tr"><i style="left:${(a / D.barMax) * 100}%;width:${((b - a) / D.barMax) * 100}%"></i></span><span>$${a}k to $${b}k</span></div>`).join("")}</div>
-  <div class="rp-gap"><span>The yearly gap</span><b>${esc(D.gap)}</b>${ed("p4.gap", "That’s the difference between where your place earns today and what the top listings next to you earn, a range and not a promise.", "p")}</div>${foot(4, true)}</section>`);
+  ${D.newListing
+    ? `<div class="rp-gap"><span>What setup is worth</span><b>${esc(D.gap)}</b>${ed("p4.gap", "The difference between a typical setup and an MRG setup for a home like this, a range and not a promise.", "p")}</div>`
+    : `<div class="rp-gap"><span>The yearly gap</span><b>${esc(D.gap)}</b>${ed("p4.gap", "That’s the difference between where your place earns today and what the top listings next to you earn, a range and not a promise.", "p")}</div>`}${foot(4, true)}</section>`);
 
   if (D.twin) {
     const W = D.twin;
@@ -135,9 +153,11 @@ export function pages(D: R1Data, T: R1Text): string[] {
   const R = D.page6;
   P.push(`<section class="rp-page">${head("Your unit, the MRG version", "p6.title", R.rendering ? "Your living room, redesigned" : "What the top listing does differently")}
   <div class="rp-rend">${img(R.rendering || R.topPhoto, "", "big")}${R.rendering ? '<span class="rp-lbl">Concept rendering – for illustration</span>' : `<span class="rp-lbl">${esc(R.topName)}</span>`}</div>
-  ${ed("p6.lead", R.rendering ? "This is what we can create from your unit, built to compete with or outperform the top listing above." : "This is the top listing near you. Here’s what it does that yours doesn’t yet.", "p", "rp-lead")}
+  ${ed("p6.lead", R.rendering ? "This is what we can create from your unit, built to compete with or outperform the top listing above." : D.newListing ? "This is the top home like yours nearby. Here’s what it does well." : "This is the top listing near you. Here’s what it does that yours doesn’t yet.", "p", "rp-lead")}
   <div class="rp-two"><div><b>Same as today</b><p>Walls, windows and layout stay exactly as they are. No construction.</p></div><div><b>What changes</b>${R.gaps.length ? `<ul>${R.gaps.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>` : ""}${ed("p6.changes", "", "p")}</div></div>
-  <div class="rp-small">${img(R.todayPhoto)}<span>Today, from your photos${R.topUrl && !R.rendering ? ` · Top listing: <a href="${esc(R.topUrl)}">${esc(shortLink(R.topUrl))}</a>` : ""}</span></div>${foot(6, false)}</section>`);
+  ${D.newListing && !R.todayPhoto
+    ? (R.topUrl && !R.rendering ? `<p class="rp-cap">Top listing: <a href="${esc(R.topUrl)}">${esc(shortLink(R.topUrl))}</a></p>` : "")
+    : `<div class="rp-small">${img(R.todayPhoto)}<span>${D.newListing ? "Your place, from your photos" : "Today, from your photos"}${R.topUrl && !R.rendering ? ` · Top listing: <a href="${esc(R.topUrl)}">${esc(shortLink(R.topUrl))}</a>` : ""}</span></div>`}${foot(6, false)}</section>`);
 
   P.push(`<section class="rp-page">${head("Why MRG", "p7.title", "The only manager that invests in your property")}
   <div class="rp-inv"><b>Up to $5,000 invested in your property</b><p>When you sign a 24-month management agreement (eligible properties), MRG invests up to $5,000 in furniture, decor and amenities. Complete the 24 months and the furniture transfers to you free. Certain exceptions may apply.</p><small>If your property doesn’t qualify, MRG may offer a smaller amount or adjusted terms at its discretion. We’ll always try to make something work.</small></div>

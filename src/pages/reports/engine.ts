@@ -43,14 +43,14 @@ export function mountReports(root, host) {
     const A = S.mode === 'addr', F = S.form;
     const photos = S.files.photos;
     return ahead('New report', '', true) + errBox() + `<section class="card frm"><h2>Revenue Potential Report</h2><p class="lede">One input is enough. More gives a sharper report.</p>
- <div class="seg2" role="group" aria-label="Start from"><button data-a="r-mode" data-v="link" aria-pressed="${!A}">Listing link</button><button data-a="r-mode" data-v="addr" aria-pressed="${A}">Address only</button></div>
+ <div class="seg2" role="group" aria-label="Start from"><button data-a="r-mode" data-v="link" aria-pressed="${!A}">Listing link</button><button data-a="r-mode" data-v="addr" aria-pressed="${A}">New listing (address)</button></div>
  ${A ? `<div class="fg2"><div class="field full" style="position:relative"><label for="ad">Address</label><input class="input" id="ad" data-f="address" value="${esc(F.address || '')}" placeholder="Start typing the address" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="adSug"><div id="adSug" role="listbox" class="rsug" hidden></div></div>
   <div class="field"><label for="bd">Bedrooms</label><input class="input" id="bd" data-f="bedrooms" inputmode="numeric" value="${esc(F.bedrooms || '')}"></div><div class="field"><label for="ba">Bathrooms</label><input class="input" id="ba" data-f="bathrooms" inputmode="decimal" value="${esc(F.bathrooms || '')}"></div><div class="field"><label for="gu">Max guests</label><input class="input" id="gu" data-f="guests" inputmode="numeric" value="${esc(F.guests || '')}"></div></div>
-  <p class="hint">${ic('circ', 'xs')}No listing: page 2 shows a comparable estimate and the report leads with the potential.</p>`
+  <p class="hint">${ic('circ', 'xs')}For a home that isn’t listed yet: the report shows what a home like this could earn, from comparable homes nearby.</p>`
       : `<div class="field"><label for="ln">Listing link</label><input class="input" id="ln" data-f="link" value="${esc(F.link || '')}" placeholder="Airbnb listing link"></div>`}
  <div class="field"><label for="rg">Comp range</label><select class="input" id="rg" data-f="rangeKm" style="max-width:280px">${[['auto', 'Auto'], ['1', '1 km'], ['3', '3 km'], ['5', '5 km'], ['10', '10 km'], ['25', '25 km']].map(([v, l]) => `<option value="${v}" ${String(F.rangeKm || 'auto') === v ? 'selected' : ''}>${l}</option>`).join('')}</select><p class="hint">${ic('circ', 'xs')}Auto: 1 km for condos and apartments, 10 km for houses, townhouses and cottages, 3 km when the type isn’t known.</p></div>
  <div class="field"><label>Photos <em>(optional, up to 10)</em></label><div class="phs">${photos.map((p, i) => `<span class="pth" style="background:#ddd url('${p.preview}') center/cover"><button class="iconbtn" data-a="r-rmphoto" data-i="${i}" aria-label="Remove photo" style="width:22px;height:22px;background:#fff;float:right;margin:3px">${ic('x', 'xs')}</button></span>`).join('')}${photos.length < 10 ? `<label class="upl">${ic('img', 'sm')}Add photos<input type="file" accept="image/*" multiple data-k="photos" hidden></label>` : ''}<span class="mut sm">${photos.length}/10</span></div></div>
- <div class="field"><label>Owner’s last 12 months <em>(optional)</em></label>${S.files.actuals ? `<div class="up ok">${ic('file', 'sm')}<span><b>${esc(S.files.actuals.name)}</b><small>The report will use these actuals instead of estimates, and say so on page 2.</small></span><button class="lnk mut" data-a="r-noact">Remove</button></div>` : `<label class="upl">${ic('upload', 'sm')}Upload platform export<input type="file" accept=".csv,text/csv" data-k="actuals" hidden></label>`}</div>
+ ${A ? '' : `<div class="field"><label>Owner’s last 12 months <em>(optional)</em></label>${S.files.actuals ? `<div class="up ok">${ic('file', 'sm')}<span><b>${esc(S.files.actuals.name)}</b><small>The report will use these actuals instead of estimates, and say so on page 2.</small></span><button class="lnk mut" data-a="r-noact">Remove</button></div>` : `<label class="upl">${ic('upload', 'sm')}Upload platform export<input type="file" accept=".csv,text/csv" data-k="actuals" hidden></label>`}</div>`}
  <div class="fg2"><div class="field"><label for="on">Owner name</label><input class="input" id="on" data-f="owner" value="${esc(F.owner || '')}"></div><div class="field"><label for="oe">Owner email</label><input class="input" id="oe" data-f="ownerEmail" value="${esc(F.ownerEmail || '')}"></div></div>
  <div class="gen"><button class="btn primary big" data-a="r-gen" ${S.busy ? 'disabled' : ''}>Generate report</button><span class="mut sm">About 5 minutes. Nothing is sent to the owner.</span></div></section>`;
   }
@@ -90,7 +90,8 @@ export function mountReports(root, host) {
   /* ---------------- review ---------------- */
   function pageList() {
     const D = S.cur.data;
-    return D && D.twin ? PN : PN.filter((_, i) => i !== 4);
+    const names = D && D.newListing ? PN.map((n, i) => (i === 1 ? 'What your property could earn' : n)) : PN;
+    return D && D.twin ? names : names.filter((_, i) => i !== 4);
   }
   function review() {
     const r = S.cur, D = r.data;
@@ -119,7 +120,7 @@ export function mountReports(root, host) {
         : '';
     const pick = r.pick || {};
     const ex = Object.entries(pick.excluded || {});
-    const subjBasis = D.actuals ? `Owner actuals: ${r.actuals ? `${r.actuals.rows} stays over about ${r.actuals.months} months` : '12 months uploaded'}, used on page 2` : D.hasListing ? 'AirROI estimate for this listing' : 'Comparable estimate (no listing)';
+    const subjBasis = D.newListing ? 'Comparable homes nearby (new listing, not live yet)' : D.actuals ? `Owner actuals: ${r.actuals ? `${r.actuals.rows} stays over about ${r.actuals.months} months` : '12 months uploaded'}, used on page 2` : D.hasListing ? 'AirROI estimate for this listing' : 'Comparable estimate (no listing)';
     const checks = [
       [pick.kept >= 5, '5 or more comps'],
       [true, `Listing ${D.hasListing ? 'link' : 'address'} found`],
@@ -128,7 +129,7 @@ export function mountReports(root, host) {
       [proofOk, proofOk ? 'Proof screenshots added' : 'Proof screenshots missing'],
     ];
     const notes = `<aside class="notes"><div class="nh"><b>Internal notes</b><span class="tagr n">${ic('lock2', 'xs')}MRG only</span></div>
-  <h4>AirROI coverage</h4><dl class="kv2"><div><dt>Listings found</dt><dd>${pick.found ?? 0} ${esc(pick.radiusLabel || '')}</dd></div><div><dt>Comps used</dt><dd>${pick.kept ?? 0} (${esc(r.beds || '')}-bed)</dd></div><div><dt>Excluded</dt><dd>${ex.reduce((a, [, n]) => a + n, 0)}${ex.length ? ': ' + ex.map(([k, n]) => `${esc(k)} (${n})`).join(', ') : ''}</dd></div><div><dt>Revenue basis</dt><dd>${esc(subjBasis)}</dd></div><div><dt>Twin match</dt><dd>${D.twin ? esc(D.twin.name) : 'None: no listing with the same bedrooms and bathrooms nearby earns more, so that page is skipped'}</dd></div><div><dt>Tier</dt><dd>By numbers: ${TIERS[D.tierNum]} · By look: ${D.tierLook >= 0 ? TIERS[D.tierLook] : 'no photos to score'}</dd></div><div><dt>Comp range</dt><dd>${esc(pick.rangeKm || '?')} km${pick.rangeAuto ? ` (Auto: ${pick.typeClass === 'house' ? 'house' : pick.typeClass === 'condo' ? 'condo or apartment' : 'type unknown'})` : ' (picked)'}</dd></div><div><dt>AirROI calls</dt><dd>${r.airroiCalls}</dd></div><div><dt>Cover</dt><dd>${esc(({ uploaded: 'Uploaded photo', listing: 'Listing photo', streetview: 'Street View', none: 'No photo' })[(r.cover || {}).source] || 'No photo')}${(r.cover || {}).streetview === 'REQUEST_DENIED' ? ' · Street View not enabled on the key' : ''}</dd></div></dl>
+  <h4>AirROI coverage</h4><dl class="kv2"><div><dt>Listings found</dt><dd>${pick.found ?? 0} ${esc(pick.radiusLabel || '')}</dd></div><div><dt>Comps used</dt><dd>${pick.kept ?? 0} (${esc(r.beds || '')}-bed)</dd></div><div><dt>Excluded</dt><dd>${ex.reduce((a, [, n]) => a + n, 0)}${ex.length ? ': ' + ex.map(([k, n]) => `${esc(k)} (${n})`).join(', ') : ''}</dd></div><div><dt>Revenue basis</dt><dd>${esc(subjBasis)}</dd></div>${D.newListing ? `<div><dt>Report type</dt><dd>New listing (address): no current revenue, ranking or twin page</dd></div>` : `<div><dt>Twin match</dt><dd>${D.twin ? esc(D.twin.name) : 'None: no listing with the same bedrooms and bathrooms nearby earns more, so that page is skipped'}</dd></div><div><dt>Tier</dt><dd>By numbers: ${TIERS[D.tierNum]} · By look: ${D.tierLook >= 0 ? TIERS[D.tierLook] : 'no photos to score'}</dd></div>`}<div><dt>Comp range</dt><dd>${esc(pick.rangeKm || '?')} km${pick.rangeAuto ? ` (Auto: ${pick.typeClass === 'house' ? 'house' : pick.typeClass === 'condo' ? 'condo or apartment' : 'type unknown'})` : ' (picked)'}</dd></div><div><dt>AirROI calls</dt><dd>${r.airroiCalls}</dd></div><div><dt>Cover</dt><dd>${esc(({ uploaded: 'Uploaded photo', listing: 'Listing photo', streetview: 'Street View', none: 'No photo' })[(r.cover || {}).source] || 'No photo')}${(r.cover || {}).streetview === 'REQUEST_DENIED' ? ' · Street View not enabled on the key' : ''}</dd></div></dl>
   <h4>Checks</h4><ul class="qc">${checks.map(([okk, t]) => `<li class="${okk ? '' : 'w'}">${okk ? ic('check', 'xs') : ic('circ', 'xs')}${esc(t)}</li>`).join('')}</ul>
   <label for="nt" class="h4">Notes</label><textarea class="input" id="nt" data-k="notes" placeholder="Only MRG sees this">${esc(r.notes || '')}</textarea></aside>`;
     const status = r.status === 'sent' ? chip('Sent', 155, .13) : proofOk ? chip('Ready to send', 255, .14) : chip('Ready for review', 65, .14);
@@ -243,7 +244,7 @@ ${delAsk()} <div class="rgrid">${pagesNav}<div class="pv"><div class="pframe ${S
     try {
       const made = await host.post({ op: 'create', inputs: { mode: A ? 'addr' : 'link', link: F.link, address: F.address, bedrooms: Number(F.bedrooms), bathrooms: Number(F.bathrooms), guests: Number(F.guests), owner: F.owner, ownerEmail: F.ownerEmail, rangeKm: F.rangeKm && F.rangeKm !== 'auto' ? Number(F.rangeKm) : 'auto', ...(A && F.lat != null ? { lat: F.lat, lng: F.lng, city: F.city } : {}) } });
       for (const p of S.files.photos) await host.post({ op: 'upload', id: made.id, kind: 'photo', name: p.name, data_url: p.data });
-      if (S.files.actuals) await host.post({ op: 'upload', id: made.id, kind: 'actuals', name: S.files.actuals.name, data_url: S.files.actuals.data });
+      if (S.files.actuals && !A) await host.post({ op: 'upload', id: made.id, kind: 'actuals', name: S.files.actuals.name, data_url: S.files.actuals.data });
       S.busy = false;
       S.cur = { id: made.id, title: A ? F.address : F.link, owner: F.owner || '' };
       S.files = { photos: [], actuals: null }; S.el = 0;
