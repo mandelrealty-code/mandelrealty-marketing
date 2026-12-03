@@ -48,6 +48,7 @@ import {
   markReportExported,
   setReportCover,
   setReportStopped,
+  setReportRange,
   deleteReport,
   getReport,
   listReports,
@@ -1731,6 +1732,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(200).json({ ok: true });
         }
         if (op === "export") return res.status(200).json(await markReportExported(id));
+        if (op === "range") return res.status(200).json(await setReportRange(id, Number(body.range_km)));
         if (op === "stop" || op === "resume") {
           await setReportStopped(id, op === "stop");
           return res.status(200).json({ ok: true });

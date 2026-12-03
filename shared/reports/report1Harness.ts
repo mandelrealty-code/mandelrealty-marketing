@@ -1,5 +1,5 @@
 /** Report 1 rules and pages. No database, no network. Placeholder listings only (Test House, example ids). */
-import { buildFigures, parseOwnerActuals, pickComps, readListing, type Listing } from "./report1Logic.js";
+import { autoRangeKm, buildFigures, compsSubtitle, parseOwnerActuals, pickComps, rangeKmFor, readListing, widerRangeKm, type Listing } from "./report1Logic.js";
 import { DISCLAIMER, documentHtml, pages, type R1Data } from "./report1Pages.js";
 import { readFileSync } from "node:fs";
 
@@ -40,6 +40,15 @@ eq(pick.kept[0].sameBuilding, true, "same building is recognised");
 eq(Object.fromEntries(Object.entries(pick.excluded).sort()), Object.fromEntries(Object.entries({ "more than 1 km away": 1, "3 bedrooms": 1, "different property type": 1, "inactive in the last 12 months": 1, "fewer than 10 reviews": 1 }).sort()), "exclusion reasons are counted");
 if (pickComps(subject, rows.slice(0, 4)).kept.length >= 5) fail("4 rows can't make 5 comps");
 eq(pickComps(subject, [...rows, ...["30", "31", "32"].map((id) => readListing(raw(id, { rev: 45000 })))]).kept.length, 8, "at most 8 comps");
+// Comp range: Auto by type, a picked size, the next size up, and the comps page subtitle.
+eq([autoRangeKm("Entire condo"), autoRangeKm("Entire rental unit"), autoRangeKm("Entire home"), autoRangeKm("Entire townhouse"), autoRangeKm("Entire cottage"), autoRangeKm("")], [1, 1, 10, 10, 10, 3], "Auto: condos 1 km, houses 10 km, unknown 3 km");
+eq([rangeKmFor("auto", "Entire home"), rangeKmFor(5, "Entire home"), rangeKmFor(7, "Entire condo")], [{ km: 10, auto: true }, { km: 5, auto: false }, { km: 1, auto: true }], "picked sizes win; anything else is Auto");
+eq([widerRangeKm(1), widerRangeKm(3), widerRangeKm(10), widerRangeKm(25)], [3, 5, 25, null], "the next size up");
+eq(compsSubtitle(5, "Entire home", 10), "Comparable 5-bed homes within 10 km", "comps page subtitle");
+if (pickComps(subject, rows).rangeKm !== 1) fail("a condo uses 1 km on Auto");
+{ const far = pickComps(subject, rows, { rangeKm: 10 }); if (!far.kept.some((c) => c.id === "23")) fail("10 km takes in the listing about 6 km away"); }
+{ const unknown = pickComps({ ...subject, propertyType: "" }, rows); if (unknown.rangeKm !== 3 || unknown.radiusLabel !== "within 3 km") fail("unknown type uses 3 km"); }
+eq(pickComps(subject, rows).farthestKm != null, true, "the farthest listing returned is measured");
 
 const subj = { ...readListing(raw("999", { rev: 41000, amen: ["Balcony", "Washer"] })), fromListing: true };
 const figs = buildFigures({ subject: subj, bedrooms: 2, bathrooms: 2, comps: pick.kept, actuals: null });

@@ -78,12 +78,41 @@ export function metersBetween(a: { lat: number | null; lng: number | null }, b: 
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-/** Condos and apartments compare within about 1 km; houses within the same town or lake area. */
-export const isCondoLike = (type: string) => !type || /condo|apartment|loft|suite|flat|serviced/i.test(type);
-const typeClass = (type: string) => (!type ? "" : isCondoLike(type) ? "condo" : "house");
+/** Property type → "condo" (condos, apartments, rental units), "house" (houses, townhouses, cottages), "" unknown. */
+export type TypeClass = "condo" | "house" | "";
+export function typeClassOf(type: string): TypeClass {
+  const t = String(type || "").toLowerCase();
+  if (!t) return "";
+  if (/condo|apartment|rental unit|loft|suite|flat|serviced|aparthotel/.test(t)) return "condo";
+  if (/house|home|townhouse|town house|cottage|cabin|chalet|villa|bungalow|duplex|farm|lodge/.test(t)) return "house";
+  return "";
+}
+/** Kept for callers that only need condo or not. */
+export const isCondoLike = (type: string) => typeClassOf(type) !== "house";
 export const SAME_BUILDING_M = 60;
-export const CONDO_RADIUS_M = 1000;
-export const HOUSE_RADIUS_M = 15000;
+/** The comp range picker: Auto, or a fixed radius in km. */
+export const RANGE_STEPS_KM = [1, 3, 5, 10, 25] as const;
+export type RangeChoice = "auto" | (typeof RANGE_STEPS_KM)[number];
+/** Auto: 1 km for condos and apartments, 10 km for houses, townhouses and cottages, 3 km when the type is unknown. */
+export function autoRangeKm(type: string): number {
+  const c = typeClassOf(type);
+  return c === "condo" ? 1 : c === "house" ? 10 : 3;
+}
+export function rangeKmFor(choice: unknown, type: string): { km: number; auto: boolean } {
+  const n = Number(choice);
+  if ((RANGE_STEPS_KM as readonly number[]).includes(n)) return { km: n, auto: false };
+  return { km: autoRangeKm(type), auto: true };
+}
+/** The next size up for "Try a wider range" (null at the widest). */
+export function widerRangeKm(km: number): number | null {
+  return (RANGE_STEPS_KM as readonly number[]).find((x) => x > km) ?? null;
+}
+/** "Comparable 5-bed homes within 10 km". */
+export function compsSubtitle(beds: number, type: string, km: number): string {
+  const c = typeClassOf(type);
+  const kind = c === "house" ? "homes" : c === "condo" ? "condos" : "listings";
+  return `Comparable ${beds}-bed ${kind} within ${km} km`;
+}
 
 export type Subject = {
   bedrooms: number;
@@ -101,30 +130,34 @@ export type CompPick = {
   found: number;
   excluded: Record<string, number>;
   radiusLabel: string;
+  rangeKm: number;
+  /** How far the farthest listing AirROI returned is, so a wider range can be judged. */
+  farthestKm: number | null;
 };
 
-/** Spec: same building first, then about 1 km (condos) or the same town / lake area (houses); same bedrooms, similar
- * guests and bathrooms, same property type, active in the last 12 months, at least 10 reviews; ranked by trailing
- * 12-month revenue; 5 to 8 kept. */
-export function pickComps(subject: Subject, rows: Listing[], max = 8): CompPick {
+/** Spec: same building first, then the chosen range (Auto: 1 km condos, 10 km houses, 3 km unknown); same bedrooms,
+ * similar guests and bathrooms, same property type, active in the last 12 months, at least 10 reviews; ranked by
+ * trailing 12-month revenue; 5 to 8 kept. */
+export function pickComps(subject: Subject, rows: Listing[], opts: { rangeKm?: number; max?: number } = {}): CompPick {
+  const max = opts.max ?? 8;
+  const km = opts.rangeKm ?? autoRangeKm(subject.propertyType);
+  const radius = km * 1000;
   const excluded: Record<string, number> = {};
   const out = (why: string) => { excluded[why] = (excluded[why] || 0) + 1; };
-  const house = !isCondoLike(subject.propertyType);
-  const radius = house ? HOUSE_RADIUS_M : CONDO_RADIUS_M;
   const kept: CompPick["kept"] = [];
   let found = 0;
+  let farthest = 0;
   for (const c of rows) {
     if (!c.id || c.id === subject.id) continue;
     const meters = metersBetween(subject, c);
-    const sameArea = house
-      ? (subject.locality && c.locality ? subject.locality.toLowerCase() === c.locality.toLowerCase() : true) && (meters == null || meters <= radius)
-      : meters == null || meters <= radius;
-    if (!sameArea) { out(house ? "outside the town or lake area" : "more than 1 km away"); continue; }
+    if (meters != null) farthest = Math.max(farthest, meters);
+    if (meters != null && meters > radius) { out(`more than ${km} km away`); continue; }
     found++;
     if (c.bedrooms !== subject.bedrooms) { out(`${c.bedrooms} bedrooms`); continue; }
     if (subject.guests != null && c.guests != null && Math.abs(c.guests - subject.guests) > 2) { out("different guest count"); continue; }
     if (subject.bathrooms && c.bathrooms && Math.abs(c.bathrooms - subject.bathrooms) > 1) { out("different bathrooms"); continue; }
-    if (typeClass(subject.propertyType) && typeClass(c.propertyType) && typeClass(subject.propertyType) !== typeClass(c.propertyType)) { out("different property type"); continue; }
+    const a = typeClassOf(subject.propertyType), b = typeClassOf(c.propertyType);
+    if (a && b && a !== b) { out("different property type"); continue; }
     if (!c.revenue || !c.occupancy) { out("inactive in the last 12 months"); continue; }
     if ((c.reviews ?? 0) < 10) { out("fewer than 10 reviews"); continue; }
     kept.push({ ...c, meters, sameBuilding: meters != null && meters <= SAME_BUILDING_M });
@@ -134,7 +167,7 @@ export function pickComps(subject: Subject, rows: Listing[], max = 8): CompPick 
   const area = kept.filter((c) => !c.sameBuilding).sort(byRev);
   const chosen = [...same, ...area].slice(0, max).sort(byRev);
   if (kept.length > chosen.length) excluded["beyond the 8 strongest"] = kept.length - chosen.length;
-  return { kept: chosen, found, excluded, radiusLabel: house ? "in the same area" : "within 1 km" };
+  return { kept: chosen, found, excluded, radiusLabel: `within ${km} km`, rangeKm: km, farthestKm: farthest ? Math.round(farthest / 100) / 10 : null };
 }
 
 /** Revenue percentile → tier index (0 Below average, 1 Average, 2 Mid to upper, 3 Upper scale / Luxury). */

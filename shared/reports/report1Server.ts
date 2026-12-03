@@ -10,7 +10,7 @@
 import { getSupabaseAdmin } from "../supabase.js";
 import { airroiRawGet, extractAirbnbListingId, mapAirroiListing } from "../airroi.js";
 import { R1_LOGO, type R1Data, type R1Text } from "./report1Pages.js";
-import { buildFigures, parseOwnerActuals, pickComps, readListing, type Listing } from "./report1Logic.js";
+import { RANGE_STEPS_KM, buildFigures, compsSubtitle, parseOwnerActuals, pickComps, rangeKmFor, readListing, typeClassOf, type Listing } from "./report1Logic.js";
 
 export const BUCKET = "client-reports";
 const PROOF_BEFORE = "proof/before";
@@ -37,6 +37,8 @@ export type ReportInputs = {
   guests?: number;
   owner?: string;
   ownerEmail?: string;
+  /** Comp range: "auto" (1 km condos, 10 km houses, 3 km unknown) or 1, 3, 5, 10, 25 km. */
+  rangeKm?: "auto" | number;
   /** From the address suggestion picked on the New report screen (Google Places), so no second lookup is needed. */
   lat?: number;
   lng?: number;
@@ -212,6 +214,7 @@ export async function createReport(inputs: ReportInputs, by: string, links: { le
     guests: Number(inputs.guests) || undefined,
     owner: str(inputs.owner),
     ownerEmail: str(inputs.ownerEmail),
+    rangeKm: (RANGE_STEPS_KM as readonly number[]).includes(Number(inputs.rangeKm)) ? Number(inputs.rangeKm) : "auto",
     ...(Number.isFinite(Number(inputs.lat)) && Number.isFinite(Number(inputs.lng)) && (Number(inputs.lat) || Number(inputs.lng))
       ? { lat: Number(inputs.lat), lng: Number(inputs.lng), city: str(inputs.city) }
       : {}),
@@ -345,11 +348,18 @@ export async function runStep(reportId: string, step: Step): Promise<{ status: R
 
   if (step === "comps") {
     const subject = res.subject as (Listing & { fromListing: boolean }) | null;
+    const type = subject?.propertyType || "";
+    const range = rangeKmFor(I.rangeKm, type);
     const pick = pickComps(
       { id: subject?.id || "", bedrooms: Number(res.bedrooms), bathrooms: Number(res.bathrooms), guests: Number(res.guests) || null, propertyType: subject?.propertyType || "", locality: String(res.locality || ""), lat: Number(res.lat), lng: Number(res.lng) },
       (res.comparables as Listing[]) || [],
+      { rangeKm: range.km },
     );
-    tiers.pick = { found: pick.found, kept: pick.kept.length, excluded: pick.excluded, radiusLabel: pick.radiusLabel };
+    tiers.pick = {
+      found: pick.found, kept: pick.kept.length, excluded: pick.excluded, radiusLabel: pick.radiusLabel,
+      rangeKm: range.km, rangeAuto: range.auto, typeClass: typeClassOf(type), farthestKm: pick.farthestKm,
+      returned: ((res.comparables as Listing[]) || []).length,
+    };
     if (pick.kept.length < 5) {
       await patch(reportId, { comps: pick.kept, tiers, status: "needs_data" });
       return { status: "needs_data", message: "Not enough comparable listings" };
@@ -402,16 +412,17 @@ Return {"tier":0-3,"byLook":"one or two sentences on how it looks to a guest","w
     const doc = tiers.doc as R1Data;
     const F = (tiers.facts || {}) as Record<string, unknown>;
     const look = (tiers.look || {}) as { byLook?: string; gaps?: string[]; twin?: Record<string, string> | null };
-    const pick = (tiers.pick || {}) as { radiusLabel?: string; kept?: number };
+    const pick = (tiers.pick || {}) as { radiusLabel?: string; kept?: number; rangeKm?: number };
     const ask = `Facts: the owner's place ranks ${F.rank} of ${F.of} comparable ${res.bedrooms}-bedroom listings ${pick.radiusLabel} by 12-month revenue (about the ${F.percentile}th percentile). ${F.aboveYou} listings earn more; the top one earns about ${F.topVsYouPct}% more. Today: ${doc.today.revenue}. Upper tier: ${doc.scenarios[1][1]}. Luxury tier: ${doc.scenarios[2][1]}. Yearly gap: ${doc.gap}.${doc.twin ? ` A twin listing (${doc.twin.name}) with the same bedrooms and bathrooms earns ${F.twinMoreRange} more per year.` : ""} Visual gaps: ${(look.gaps || []).join("; ") || "none noted"}.
-Return {"byNumbers":"one sentence on where it ranks by revenue","rank":"one or two sentences for 'Where you rank'","compsTitle":"a short page title like 'Seven 2-bed listings within 1 km'","changes":"one sentence on what changes in the MRG version"${doc.twin ? `,"twinLead":"two sentences: on paper it's the same unit, yet it earns ${F.twinMoreRange} more per year; here's why"` : ""}}`;
+Return {"byNumbers":"one sentence on where it ranks by revenue","rank":"one or two sentences for 'Where you rank'","changes":"one sentence on what changes in the MRG version"${doc.twin ? `,"twinLead":"two sentences: on paper it's the same unit, yet it earns ${F.twinMoreRange} more per year; here's why"` : ""}}`;
     const out = await claudeJson<Record<string, string>>(RULES, ask);
     const T: R1Text = { ...(r.page_text || {}) };
     const set = (k: string, v: string | undefined) => { if (v && !T[k]) T[k] = v; };
     set("p2.byNumbers", out?.byNumbers || `Ranks ${F.rank} of ${F.of} comparables by 12-month revenue (about the ${F.percentile}th percentile).`);
     set("p2.byLook", look.byLook || "");
     set("p3.rank", out?.rank || `${F.rank} of ${F.of}.`);
-    set("p3.title", out?.compsTitle || `${doc.comps.length - 1} comparable listings ${pick.radiusLabel || "nearby"}`);
+    /* The comps page title states the range used, e.g. "Comparable 5-bed homes within 10 km". */
+    set("p3.title", compsSubtitle(Number(res.bedrooms), String((res.subject as Listing | null)?.propertyType || ""), Number(pick.rangeKm) || 1));
     set("p6.changes", out?.changes || "");
     if (doc.twin) {
       set("p5.lead", out?.twinLead || "");
@@ -504,6 +515,17 @@ async function chooseCover(r: Row, own: string[], subject: Listing | null): Prom
   const sv = await streetViewCover(r);
   if (sv.status === "OK" && sv.path) return { url: await signed(sv.path), source: "streetview", credit: "© Google", streetview: sv };
   return { url: "", source: "none", credit: "", streetview: sv };
+}
+
+/** "Try a wider range": set the range and start again from picking comps. The AirROI listings already fetched are reused,
+ * so this makes no new AirROI call. */
+export async function setReportRange(id: string, km: number): Promise<{ rangeKm: number }> {
+  if (!(RANGE_STEPS_KM as readonly number[]).includes(km)) throw new Error("Pick 1, 3, 5, 10 or 25 km.");
+  const r = await row(id);
+  const tiers = { ...(r.tiers || {}) };
+  for (const k of ["pick", "doc", "facts", "twinId", "look", "actuals", "stopped"]) delete tiers[k];
+  await patch(id, { inputs: { ...r.inputs, rangeKm: km }, tiers, page_text: {}, comps: [], status: "draft" });
+  return { rangeKm: km };
 }
 
 /** Stop: no further step runs (a step already running finishes). Resume clears it. */
