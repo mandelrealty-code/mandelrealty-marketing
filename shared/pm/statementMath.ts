@@ -99,6 +99,23 @@ export type MonthStatement = {
   mrg_take_cents: number;
   rate_bps_used: number | null;
   hst_bps_used: number;
+  /** Billing plan in effect at month end (standard, full_service, aligned_growth, confidence_partner, custom). */
+  plan: string;
+  /** Growth plans: the above-benchmark rate in effect at month end. */
+  above_bps_used: number | null;
+  /** Growth plans: this month's benchmark after the blocked-nights proration; null = not set. */
+  benchmark_cents: number | null;
+  benchmark_blocked_nights: number;
+  /** Growth plans: fee base above the benchmark. */
+  growth_excess_cents: number;
+  /**
+   * Growth plans: the extra fee on revenue above the benchmark, (above − lower rate) × excess.
+   * The lower rate is already in each stay's fee, so total fee = lower × all + above × excess.
+   * Included in mrg_commission_cents.
+   */
+  growth_fee_cents: number;
+  /** MRG pays the cleaner and the host keeps the guest cleaning fee: rate × turnovers, billed to the host. */
+  cleaning_bill_cents: number;
   last_synced_at: string | null;
   reservations: PmReservationRow[];
   expenses: ManualExpense[];
@@ -106,14 +123,51 @@ export type MonthStatement = {
   lines: StatementLine[];
 };
 
-export function rateOnDate(terms: PmCommissionTerm[], onDate: string): number | null {
+export function termOnDate(terms: PmCommissionTerm[], onDate: string): PmCommissionTerm | null {
   const open = terms.filter((t) => {
     if (t.effective_from > onDate) return false;
     if (t.effective_to && t.effective_to < onDate) return false;
     return true;
   });
   open.sort((a, b) => b.effective_from.localeCompare(a.effective_from));
-  return open[0]?.rate_bps ?? null;
+  return open[0] ?? null;
+}
+
+export function rateOnDate(terms: PmCommissionTerm[], onDate: string): number | null {
+  return termOnDate(terms, onDate)?.rate_bps ?? null;
+}
+
+export function isGrowthTerm(t: PmCommissionTerm | null | undefined): boolean {
+  return (t?.plan === "aligned_growth" || t?.plan === "confidence_partner") && t.above_bps != null;
+}
+
+/** Benchmark prorated down for owner-blocked nights: amount × (days − blocked) / days. */
+export function proratedBenchmarkCents(amountCents: number, daysInMonth: number, blockedNights: number): number {
+  const blocked = Math.min(Math.max(0, blockedNights || 0), daysInMonth);
+  return Math.round((amountCents * (daysInMonth - blocked)) / daysInMonth);
+}
+
+/**
+ * Growth fee on top of the lower rate already charged per stay:
+ * total fee = lower × min(REV, B) + above × max(0, REV − B) = lower × REV + (above − lower) × max(0, REV − B).
+ */
+export function growthTopUpCents(revCents: number, benchmarkCents: number | null, lowerBps: number, aboveBps: number): { excess: number; fee: number } {
+  if (benchmarkCents == null) return { excess: 0, fee: 0 };
+  const excess = Math.max(0, revCents - benchmarkCents);
+  return { excess, fee: Math.round((excess * Math.max(0, aboveBps - lowerBps)) / 10000) };
+}
+
+async function benchmarkFor(propertyId: string, yearMonth: string): Promise<{ amount_cents: number | null; blocked_nights: number } | null> {
+  const [y, m] = yearMonth.split("-").map(Number);
+  const { data, error } = await db()
+    .from("pm_property_benchmarks")
+    .select("amount_cents, blocked_nights")
+    .eq("property_id", propertyId)
+    .eq("year", y)
+    .eq("month", m)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as { amount_cents: number | null; blocked_nights: number } | null) ?? null;
 }
 
 function moneyLabel(cents: number): string {
@@ -469,12 +523,56 @@ export async function buildMonthStatement(
     });
   }
 
+  // Growth plans: the term in effect at month end decides the plan, rates and benchmark.
+  const { end: monthEnd } = monthBounds(yearMonth);
+  const endTerm = termOnDate(detail.terms, monthEnd) ?? detail.current_term ?? null;
+  const plan = endTerm?.plan || "standard";
+  let benchmarkCents: number | null = null;
+  let blockedNights = 0;
+  let growthExcess = 0;
+  let growthFee = 0;
+  if (isGrowthTerm(endTerm)) {
+    const days = Number(monthEnd.slice(8, 10));
+    const bm = opsActive() ? null : await benchmarkFor(propertyId, yearMonth);
+    blockedNights = bm?.blocked_nights ?? 0;
+    benchmarkCents = bm?.amount_cents == null ? null : proratedBenchmarkCents(bm.amount_cents, days, blockedNights);
+    const g = growthTopUpCents(baseTotal, benchmarkCents, endTerm!.rate_bps, endTerm!.above_bps!);
+    growthExcess = g.excess;
+    growthFee = g.fee;
+    if (growthFee > 0) {
+      mrgTotal += growthFee;
+      // Invoice HST is on MRG's fees, so the growth fee carries it too. Cohost HST is on the booking base: unchanged.
+      if (hstMode === "invoice") hstTotal += Math.round((growthFee * hstBps) / 10000);
+      lines.push({
+        kind: "commission",
+        label: "Growth fee",
+        amount_cents: -growthFee,
+        meta: `${moneyLabel(growthExcess)} above the ${moneyLabel(benchmarkCents!)} benchmark × ${(endTerm!.above_bps! - endTerm!.rate_bps) / 100}% (${endTerm!.above_bps! / 100}% less the ${endTerm!.rate_bps / 100}% already charged)`,
+      });
+    }
+  }
+
+  // MRG pays the cleaner but the host keeps the guest cleaning fee: bill the host the rate per turnover.
+  const cleaningRate = Number(detail.cleaning_rate_cents) || 0;
+  const cleaningBill =
+    detail.cleaning_paid_by !== "host" && keeper === "host" && cleaningRate > 0
+      ? cleaningRate * cleaningTurnovers
+      : 0;
+  if (cleaningBill > 0) {
+    lines.push({
+      kind: "expense",
+      label: "Cleaning billed",
+      amount_cents: -cleaningBill,
+      meta: `${cleaningTurnovers} turnover${cleaningTurnovers === 1 ? "" : "s"} × ${moneyLabel(cleaningRate)}`,
+    });
+  }
+
   const mrgCleaning = keeper === "mrg" ? cleaningTotal : 0;
   const hostCleaningTotal = keeper === "host" ? cleaningTotal : 0;
   const cohostHstTotal = hstMode === "cohost" ? hstTotal : 0;
   const mrgTake = mrgTotal + cohostHstTotal;
   const netToHost =
-    baseTotal - mrgTotal - cohostHstTotal + hostCleaningTotal - expenseTotal;
+    baseTotal - mrgTotal - cohostHstTotal + hostCleaningTotal - expenseTotal - cleaningBill;
   const netAfterInvoice =
     hstMode === "invoice" ? netToHost - hstTotal : netToHost;
 
@@ -512,6 +610,13 @@ export async function buildMonthStatement(
     mrg_take_cents: mrgTake,
     rate_bps_used: lastRate,
     hst_bps_used: hstBps,
+    plan,
+    above_bps_used: isGrowthTerm(endTerm) ? endTerm!.above_bps! : null,
+    benchmark_cents: benchmarkCents,
+    benchmark_blocked_nights: blockedNights,
+    growth_excess_cents: growthExcess,
+    growth_fee_cents: growthFee,
+    cleaning_bill_cents: cleaningBill,
     last_synced_at: lastSynced,
     reservations,
     expenses,

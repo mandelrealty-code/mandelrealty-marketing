@@ -4,6 +4,7 @@
  * Run: npm run billing-harness
  */
 import { breakdownFromFinancials } from "./financialBreakdown.js";
+import { growthTopUpCents, proratedBenchmarkCents } from "./statementMath.js";
 
 let fails = 0;
 const ok = (cond: boolean, msg: string) => {
@@ -71,6 +72,28 @@ for (const f of FIX) {
     `${f.code} nightly + cleaning − host fee + host taxes = payout, to the cent`,
   );
   ok(b.commission_base_cents === f.expectAccommodation + f.hostFee, `${f.code} Net Booking Revenue ${b.commission_base_cents}`);
+}
+
+// ---- Growth plans (month end) ----
+// Aligned Growth 10% / 35%, $5,000 Net Booking Revenue, $4,000 benchmark, 3 of 31 nights owner-blocked.
+{
+  const B = proratedBenchmarkCents(400000, 31, 3);
+  ok(B === 361290, `benchmark 4000 × 28/31 = ${B / 100}`);
+  const lower = Math.round((500000 * 1000) / 10000);
+  const g = growthTopUpCents(500000, B, 1000, 3500);
+  ok(g.excess === 138710, `excess above benchmark ${g.excess / 100}`);
+  // Contract: 10% × 3612.90 + 35% × 1387.10 = 361.29 + 485.485 = 846.775
+  ok(lower + g.fee === 84678, `Aligned Growth total fee ${(lower + g.fee) / 100} = 846.78`);
+}
+{
+  const g = growthTopUpCents(300000, 400000, 1000, 3500);
+  ok(g.fee === 0 && g.excess === 0, "below benchmark: lower rate only");
+  const n = growthTopUpCents(500000, null, 500, 4500);
+  ok(n.fee === 0, "no benchmark set: lower rate only (never over-bill)");
+  // Confidence Partner with Launch option C: 7% / 47% stored as charged.
+  const c = growthTopUpCents(600000, 400000, 700, 4700);
+  ok(Math.round((600000 * 700) / 10000) + c.fee === 122000, "Confidence Partner + option C: 7% × 4000 + 47% × 2000 = 1220");
+  ok(proratedBenchmarkCents(400000, 30, 40) === 0, "blocked nights capped at the month");
 }
 
 console.log(fails ? `\n${fails} failed` : "\nAll billing checks passed");

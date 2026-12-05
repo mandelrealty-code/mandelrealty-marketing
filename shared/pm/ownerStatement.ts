@@ -272,7 +272,16 @@ function dealLabelFromStatement(s: MonthStatement): string {
   const base =
     s.commission_base_mode === "nightly" ? "Nightly" : "Nightly − fee";
   const rate =
-    s.rate_bps_used != null ? `${(s.rate_bps_used / 100).toFixed(0)}%` : "—";
+    s.rate_bps_used == null
+      ? "—"
+      : s.above_bps_used != null
+        ? `${(s.rate_bps_used / 100).toFixed(0)}% / ${(s.above_bps_used / 100).toFixed(0)}% above benchmark`
+        : `${(s.rate_bps_used / 100).toFixed(0)}%`;
+  const cleaningLabel = s.cleaning_fee_keeper === "host" ? "Host cleaning" : "MRG cleaning";
+  if (s.above_bps_used != null) {
+    const hst = s.hst_mode === "invoice" ? "HST invoice" : "HST co-host";
+    return `${base} · ${rate} · ${hst} ${(s.hst_bps_used / 100).toFixed(0)}% · ${cleaningLabel}`;
+  }
   if (s.hst_mode === "invoice") {
     return `${base} · ${rate} · HST invoice ${(s.hst_bps_used / 100).toFixed(0)}% · ${
       s.cleaning_fee_keeper === "host" ? "Host cleaning" : "MRG cleaning"

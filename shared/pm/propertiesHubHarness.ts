@@ -98,7 +98,7 @@ const REQUIRED = [
   "Create / open in Cleaner Hub",
   "Create ≤4★ review tasks",
   "Change",
-  "Save billing terms",
+  "Save changes",
   "Add permit",
   "Edit permit",
   "Enable MAT",
