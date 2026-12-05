@@ -5,7 +5,7 @@ import { Icon } from "../clients/icons";
 import { Avatar } from "../clients/uiBits";
 import { CoverThumb, formatListingName, pctLabel } from "./propertyBits";
 
-export type HospitableUnit = { id: string; name: string; address: string };
+export type HospitableUnit = { id: string; name: string; address: string; /** Listing photo from Hospitable (the Airbnb hero). */ picture?: string };
 
 /* ---------------- frame ---------------- */
 
@@ -381,7 +381,7 @@ export function ImportSheet({
                         onClick={() => setUnitId(u.id)}
                       >
                         <span className={`radio${on ? " on" : ""}`} />
-                        <CoverThumb width={44} height={32} radius={6} />
+                        <CoverThumb url={u.picture} width={44} height={32} radius={6} />
                         <div className="t">
                           <b>{formatListingName(u.name || "Untitled listing")}</b>
                           <span className="meta">{u.address || "No address"}</span>
