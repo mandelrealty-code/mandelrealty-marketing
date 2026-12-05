@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { listBenchmarks, savePropertyBilling, seedBenchmarks, type SaveBillingInput } from "../pm/billingPlan.js";
+import { applyContractPrefill } from "../pm/contractPrefill.js";
 import { handlePlacesOp } from "../googlePlaces.js";
 import { getCrmSettings } from "../crmSettings.js";
 import {
@@ -852,7 +853,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             rate_bps: rateBps,
           });
           await syncUnitsFromOps().catch(() => undefined);
-          return res.status(200).json({ property });
+          // Billing terms from the client's signed CRM contract (confirmed on the Go-live check). Never blocks creation.
+          const prefill = await applyContractPrefill(property.id).catch((err: unknown) => ({
+            applied: false,
+            reason: err instanceof Error ? err.message : "Could not read the signed contract.",
+            property: null,
+          }));
+          return res.status(200).json({
+            property: prefill.property ?? property,
+            billing_prefill: { applied: prefill.applied, reason: prefill.reason },
+          });
         }
         if (op === "import_hospitable") {
           let hstBps: number | undefined;
@@ -887,7 +897,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             rate_bps: rateBps,
           });
           await syncUnitsFromOps().catch(() => undefined);
-          return res.status(200).json({ property });
+          // Billing terms from the client's signed CRM contract (confirmed on the Go-live check). Never blocks creation.
+          const prefill = await applyContractPrefill(property.id).catch((err: unknown) => ({
+            applied: false,
+            reason: err instanceof Error ? err.message : "Could not read the signed contract.",
+            property: null,
+          }));
+          return res.status(200).json({
+            property: prefill.property ?? property,
+            billing_prefill: { applied: prefill.applied, reason: prefill.reason },
+          });
         }
         if (op === "update") {
           const id = str(body.id);

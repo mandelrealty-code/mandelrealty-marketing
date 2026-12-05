@@ -5,6 +5,7 @@
  */
 import { breakdownFromFinancials } from "./financialBreakdown.js";
 import { growthTopUpCents, proratedBenchmarkCents } from "./statementMath.js";
+import { benchmarkRowsForTerm, billingFromContract, cohostSplitBps } from "./contractPrefill.js";
 
 let fails = 0;
 const ok = (cond: boolean, msg: string) => {
@@ -94,6 +95,27 @@ for (const f of FIX) {
   const c = growthTopUpCents(600000, 400000, 700, 4700);
   ok(Math.round((600000 * 700) / 10000) + c.fee === 122000, "Confidence Partner + option C: 7% × 4000 + 47% × 2000 = 1220");
   ok(proratedBenchmarkCents(400000, 30, 40) === 0, "blocked nights capped at the month");
+}
+
+// ---- Signed contract → billing terms ----
+{
+  ok(cohostSplitBps(2000) === 2300 && cohostSplitBps(2500) === 2900, "co-host split: 20% → 23%, 25% → 29% (Management Agreement)");
+  const c = { plan_tier: "", term: "", launch_payment: "", benchmarks: null, design_package: "" };
+  const std = billingFromContract({ ...c, plan_tier: "standard", term: "24", launch_payment: "A" })!;
+  ok(std.rate_bps === 2000 && std.term_months === 24 && std.commission_base_mode === "nightly" && std.cleaner === "host" && std.hst_bps === 300,
+    "Standard 24 months: 20%, nightly base, owner's cleaner, 3% co-host HST");
+  const fsC = billingFromContract({ ...c, plan_tier: "full_service", term: "12", launch_payment: "C" })!;
+  ok(fsC.rate_bps === 2700 && fsC.cohost_payout_bps === 3100 && fsC.launch_payment === "no_upfront", "Full Service + option C: 27%, split 31%");
+  const cp = billingFromContract({ ...c, plan_tier: "confidence_partner", launch_payment: "B", benchmarks: { jan: 3000, dec: 4200 } })!;
+  ok(cp.rate_bps === 500 && cp.above_bps === 4500 && cp.term_months === 12 && cp.commission_base_mode === "nightly_minus_host_fee" && cp.cleaner === null,
+    "Confidence Partner: 5% / 45%, 12 months, net of platform fee, cleaner left as is");
+  const fur = billingFromContract({ ...c, design_package: "signature" })!;
+  ok(fur.plan === "full_service" && fur.term_months === 24, "Furniture program: Full Service, 24 months");
+  ok(billingFromContract({ ...c, plan_tier: "message_book", term: "monthly" }) === null, "Managed Essentials: not filled (flat fee not in billing yet)");
+  const rows = benchmarkRowsForTerm({ jan: 3000, nov: 3800, dec: 4200 }, "2026-11-20", 12);
+  ok(rows.length === 12 && rows[0]!.year === 2026 && rows[0]!.month === 11 && rows[0]!.amount_cents === 380000
+    && rows[2]!.year === 2027 && rows[2]!.month === 1 && rows[2]!.amount_cents === 300000 && rows[3]!.amount_cents === null,
+    "benchmarks laid over the term: Nov 2026 → Oct 2027");
 }
 
 console.log(fails ? `\n${fails} failed` : "\nAll billing checks passed");

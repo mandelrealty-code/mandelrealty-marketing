@@ -127,6 +127,7 @@ export const PARTS_BE: { k: "B" | "C" | "D" | "E"; t: string; own: "o" | "p" | "
     own: "p",
     rows: [
       ["e1", "Management agreement signed"],
+      ["e13", "Billing terms match the signed contract (plan, rates, term, benchmarks, payment method, cleaning)"],
       ["e2", "STR registration confirmed or waived"],
       ["e3", "Building allows STR confirmed"],
       ["e4", "Owner’s STR insurance uploaded"],
