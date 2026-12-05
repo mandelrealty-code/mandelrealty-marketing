@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { listBenchmarks, savePropertyBilling, seedBenchmarks, type SaveBillingInput } from "../pm/billingPlan.js";
 import { handlePlacesOp } from "../googlePlaces.js";
 import { getCrmSettings } from "../crmSettings.js";
 import {
@@ -377,6 +378,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           typeof req.query.client_id === "string" ? req.query.client_id.trim() : "";
         const propertyId =
           typeof req.query.id === "string" ? req.query.id.trim() : "";
+        if (propertyId && req.query.billing === "1") {
+          return res.status(200).json({ benchmarks: await listBenchmarks(propertyId) });
+        }
         if (propertyId && req.query.impact === "1") {
           return res.status(200).json({ impact: await propertyDeleteImpact(propertyId) });
         }
@@ -984,6 +988,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           });
           const property = await getPmPropertyDetail(propertyId);
           return res.status(200).json({ property });
+        }
+        if (op === "save_billing") {
+          const propertyId = str(body.property_id || body.id);
+          if (!propertyId) return res.status(400).json({ error: "property_id required." });
+          const property = await savePropertyBilling({ ...(body as unknown as SaveBillingInput), property_id: propertyId });
+          return res.status(200).json({ property, benchmarks: await listBenchmarks(propertyId) });
+        }
+        if (op === "seed_benchmarks") {
+          const propertyId = str(body.property_id || body.id);
+          if (!propertyId) return res.status(400).json({ error: "property_id required." });
+          const year = Math.round(Number(body.year));
+          if (!Number.isFinite(year) || year < 2020 || year > 2100) return res.status(400).json({ error: "year required." });
+          const source = body.source === "market" ? "market" : "last_year";
+          return res.status(200).json(await seedBenchmarks(propertyId, year, source));
         }
         if (op === "change_rate") {
           const propertyId = str(body.property_id || body.id);

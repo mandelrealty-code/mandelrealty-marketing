@@ -88,9 +88,21 @@ export type CommissionTerm = {
   effective_from: string;
   effective_to: string | null;
   note: string;
+  plan?: string;
+  above_bps?: number | null;
 };
 
 export type PropertyDetail = PropertyRow & {
+  cleaning_paid_by?: "mrg" | "host";
+  cleaning_rate_cents?: number;
+  cohost_payout_bps?: number | null;
+  payment_method?: "auto_deduction" | "invoice";
+  agreement_start?: string | null;
+  agreement_term_months?: number;
+  launch_package_cents?: number | null;
+  launch_extra_rooms?: number;
+  launch_payment?: "at_signing" | "first_invoice" | "no_upfront" | "installments" | null;
+  launch_paid_on?: string | null;
   cleaning_fee_keeper: "mrg" | "host";
   commission_base_mode: "nightly" | "nightly_minus_host_fee";
   hst_mode: "cohost" | "invoice";

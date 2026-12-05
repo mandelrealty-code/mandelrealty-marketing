@@ -430,6 +430,8 @@ export async function changePmCommission(input: {
   property_id: string;
   rate_bps: number;
   effective_from: string;
+  plan?: string;
+  above_bps?: number | null;
   note?: string;
 }): Promise<PmPropertyDetail> {
   const rate = Math.round(input.rate_bps);
@@ -471,6 +473,8 @@ export async function changePmCommission(input: {
     rate_bps: rate,
     effective_from: from,
     note: (input.note ?? "").trim(),
+    // Plan columns exist after billing plans v1. Without a plan the database default (standard) applies.
+    ...(input.plan ? { plan: input.plan, above_bps: input.above_bps ?? null } : {}),
   });
   if (insertErr) throw insertErr;
 

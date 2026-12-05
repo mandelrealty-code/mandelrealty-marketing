@@ -4,13 +4,11 @@ import type { AdminProductMode } from "../../clients/mode";
 import type { ClientRow, PropertyDetail, PropertyRow } from "../../clients/api";
 import { pmGet, pmPost } from "../../clients/api";
 import { defaultBillingTerms } from "../../clients/BillingTermsForm";
-import { todayInputValue } from "../../clients/format";
 import "../clients/clientsDesign.css";
 import { HubShell } from "../clients/HubShell";
 import { Icon } from "../clients/icons";
 import { OwnerStatementView } from "../clients/OwnerStatement";
 import { Toast, fileToBase64, useIsPhone } from "../clients/uiBits";
-import type { TermsPatch } from "./BillingCard";
 import { PropertyDetails } from "./PropertyDetails";
 import { PropertyList, type StatusFilter } from "./PropertyList";
 import {
@@ -420,28 +418,6 @@ export function PropertiesHubApp({ route, setRoute, onModeChange, embedded = fal
     );
   };
 
-  const saveTerms = async (patch: TermsPatch) => {
-    if (!detail) return;
-    await runOp(
-      { op: "update", id: detail.id, ...patch },
-      { ok: "Billing terms saved", fail: "Save failed.", rethrow: true },
-    );
-  };
-
-  const setFirstRate = async (ratePercent: number) => {
-    if (!detail) return;
-    await runOp(
-      {
-        op: "change_rate",
-        property_id: detail.id,
-        rate_percent: ratePercent,
-        effective_from: todayInputValue(),
-        note: "",
-      },
-      { ok: "Billing terms saved", fail: "Save failed.", rethrow: true },
-    );
-  };
-
   const markMat = async (year: number, quarter: number, filed: boolean) => {
     if (!detail) return;
     setBusy(true);
@@ -552,9 +528,10 @@ export function PropertiesHubApp({ route, setRoute, onModeChange, embedded = fal
         onCoverRemove={() =>
           void runOp({ op: "remove_cover", id: d.id }, { ok: "Cover photo removed", fail: "Could not remove cover." })
         }
-        onChangeRate={() => setSheet({ kind: "rate" })}
-        onSaveTerms={saveTerms}
-        onSetFirstRate={setFirstRate}
+        onBillingSaved={(p) => {
+          setDetail(p);
+          void loadLists().catch(() => undefined);
+        }}
         onMarkMat={(y, q, f) => void markMat(y, q, f)}
         onOpenStatement={(month) =>
           setOwnerStatement({

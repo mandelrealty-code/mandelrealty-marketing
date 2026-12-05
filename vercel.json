@@ -9,6 +9,10 @@
       "schedule": "0 9,17 * * *"
     },
     {
+      "path": "/api/cron/follow-ups?job=hospitable",
+      "schedule": "0 8 * * *"
+    },
+    {
       "path": "/api/cron/follow-ups?job=watch",
       "schedule": "*/15 * * * *"
     }

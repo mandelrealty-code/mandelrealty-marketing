@@ -6,6 +6,7 @@ import { runScheduledSkills } from "../../shared/copilot/skillRunner.js";
 import { runWatch } from "../../shared/copilot/watch.js";
 import { runCopilotPass } from "../../shared/copilot/pass.js";
 import { withCopilotScope } from "../../shared/copilot/hospitableConnection.js";
+import { syncHospitableReservations } from "../../shared/pm/reservationStore.js";
 
 // Saved skills run inside this call, so it gets the longest limit the plan allows.
 export const config = { maxDuration: 300 };
@@ -44,6 +45,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(500).json({ ok: false, error });
       }
     });
+  }
+
+  // Daily Hospitable sync (vercel.json, 08:00 UTC = 3:00 AM Toronto EST): last month, this month and the
+  // months ahead, so new, changed and cancelled bookings land in earnings and billing without opening each property.
+  if (req.query.job === "hospitable") {
+    try {
+      return res.status(200).json({ ok: true, hospitable: await syncHospitableReservations({ lookbackMonths: 2 }) });
+    } catch (err) {
+      const error = err instanceof Error ? err.message : "Hospitable sync failed";
+      console.error("[cron/follow-ups] hospitable", error);
+      return res.status(500).json({ ok: false, error });
+    }
   }
 
   // Copilot cron (vercel.json): 5:00 AM and 1:00 PM Toronto (EDT), via 09:00 and 17:00 UTC.

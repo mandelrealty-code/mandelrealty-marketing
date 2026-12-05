@@ -1,0 +1,115 @@
+/* Billing terms card: generated from the approved design (Billing terms card.html). Every class is prefixed bt- and scoped to .btx. */
+.btx *,.btx *::before,.btx *::after{box-sizing:border-box}
+.btx{box-sizing:border-box;font-family:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color:#18181b;background:#fff;font-size:14px;line-height:1.45}
+.btx .bt-card{background:#fff;border:1px solid #e6e6e3;border-radius:20px}
+.btx .bt-chead{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:22px 24px;border-bottom:1px solid #e6e6e3;flex-wrap:wrap}
+.btx .bt-chead h2{margin:0;font-size:18px;font-weight:700;letter-spacing:-.2px}
+.btx .bt-chead p{margin:4px 0 0;color:#64748b;font-size:13px;max-width:520px}
+.btx .bt-hact{display:flex;gap:8px;align-items:center}
+.btx .bt-pill{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;background:#f4f4f5;color:#3f3f46;font-size:12.5px;font-weight:600}
+.btx .bt-pill.bt-edit{background:#fff;border:1px solid #e6e6e3}
+.btx .bt-dot{width:6px;height:6px;border-radius:50%;background:#c4a35a}
+.btx .bt-btn{height:44px;padding:0 18px;border-radius:12px;border:1px solid #e6e6e3;background:#fff;color:#18181b;font:600 14px/1 inherit;font-family:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.btx .bt-btn.bt-pri{background:#18181b;border-color:#18181b;color:#fff}
+.btx .bt-btn.bt-pri:disabled{background:#e4e4e7;border-color:#e4e4e7;color:#71717a;cursor:not-allowed}
+.btx .bt-btn.bt-q{border:0;background:transparent;color:#18181b;padding:0 12px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#d4d4d8}
+.btx .bt-cbody{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+.btx .bt-left{padding:4px 24px 24px;border-right:1px solid #e6e6e3}
+.btx .bt-right{padding:4px 24px 24px;display:flex;flex-direction:column}
+.btx .bt-sec{padding:20px 0;border-bottom:1px solid #f0f0ee}
+.btx .bt-sec:last-child{border-bottom:0}
+.btx .bt-k{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#64748b;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.btx .bt-seg{display:flex;background:#f4f4f5;border-radius:12px;padding:4px;gap:4px;flex-wrap:wrap}
+.btx .bt-seg button{flex:1 1 auto;min-height:40px;padding:0 14px;border:0;border-radius:9px;background:transparent;color:#52525b;font:600 13.5px/1.1 inherit;font-family:inherit;cursor:pointer;white-space:nowrap}
+.btx .bt-seg button.bt-on{background:#fff;color:#18181b;box-shadow:0 1px 2px rgba(24,24,27,.08),0 0 0 1px rgba(24,24,27,.05)}
+.btx .bt-seg button:disabled{cursor:default}
+.btx .bt-seg.bt-lk button:not(.bt-on){color:#a1a1aa}
+.btx .bt-seg.bt-fit{display:inline-flex}
+.btx .bt-sum{margin:10px 0 0;color:#3f3f46;font-size:13.5px}
+.btx .bt-row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.btx .bt-row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.btx .bt-f label{display:block;font-size:12.5px;font-weight:600;color:#3f3f46;margin-bottom:6px}
+.btx .bt-inp{display:flex;align-items:center;height:44px;border:1px solid #e6e6e3;border-radius:12px;padding:0 12px;background:#fff;gap:4px}
+.btx .bt-inp input{border:0;outline:0;font:600 15px inherit;font-family:inherit;color:#18181b;width:100%;min-width:0;background:transparent}
+.btx .bt-inp span{color:#64748b;font-weight:600}
+.btx .bt-inp.bt-lk{background:#fafafa}
+.btx .bt-help{margin:8px 0 0;font-size:12.5px;color:#64748b}
+.btx .bt-lab{font-size:12.5px;font-weight:600;color:#3f3f46;margin:16px 0 6px}
+.btx .bt-grid12{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.btx .bt-m{border:1px solid #e6e6e3;border-radius:12px;padding:8px 10px 7px}
+.btx .bt-m label{display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;color:#3f3f46}
+.btx .bt-m label em{font-style:normal;font-weight:600;color:#64748b}
+.btx .bt-m .bt-mi{display:flex;align-items:center;gap:2px;margin-top:2px;min-height:28px}
+.btx .bt-m .bt-mi span{color:#64748b;font-weight:600}
+.btx .bt-m input{border:0;outline:0;font:700 15px inherit;font-family:inherit;color:#18181b;width:100%;min-width:0;background:transparent;padding:0}
+.btx .bt-m.bt-ns{border-color:#fcd34d;background:#fffbeb}
+.btx .bt-m.bt-ns label em{color:#92400e}
+.btx .bt-m.bt-ns input::placeholder{color:#92400e;font-weight:600}
+.btx .bt-m.bt-cur{border-color:#18181b}
+.btx .bt-yr{height:36px;border:1px solid #e6e6e3;border-radius:10px;padding:0 10px;font:600 13px inherit;font-family:inherit;color:#18181b;background:#fff;text-transform:none;letter-spacing:0}
+.btx .bt-seeds{display:flex;gap:4px;flex-wrap:wrap;margin-top:10px;margin-left:-12px}
+.btx .bt-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:#64748b;margin-top:6px}
+.btx .bt-legend b{color:#18181b}
+.btx .bt-amb{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:12px 14px;border-radius:12px;background:#fffbeb;border:1px solid #fde68a;color:#78350f;font-size:13px}
+.btx .bt-amb b{font-weight:700}
+.btx .bt-srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:6px 0}
+.btx .bt-srow .bt-sl{font-size:13.5px;font-weight:600;color:#3f3f46}
+.btx .bt-mo{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.btx .bt-mo h3{margin:0;font-size:16px;font-weight:700}
+.btx .bt-live{font-size:12px;color:#64748b;display:inline-flex;align-items:center;gap:6px}
+.btx .bt-big{display:flex;align-items:baseline;gap:8px;margin:14px 0 2px;flex-wrap:wrap}
+.btx .bt-big b{font-size:28px;letter-spacing:-.6px;font-weight:700}
+.btx .bt-big span{color:#64748b;font-size:13.5px}
+.btx .bt-bar{height:6px;border-radius:99px;background:#f0f0ee;display:flex;overflow:hidden;margin:10px 0 6px}
+.btx .bt-bar i{display:block;height:100%;background:#18181b}
+.btx .bt-bar i.bt-g{background:#c4a35a}
+.btx .bt-barl{display:flex;justify-content:space-between;font-size:12px;color:#64748b}
+.btx .bt-bl{list-style:none;margin:16px 0 0;padding:0}
+.btx .bt-bl li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #f0f0ee;font-size:13.5px}
+.btx .bt-bl li span{color:#3f3f46}
+.btx .bt-bl li small{display:block;color:#64748b;font-size:12px}
+.btx .bt-bl li b{font-weight:600;white-space:nowrap}
+.btx .bt-bl li.bt-tot{border-top:1px solid #18181b;padding-top:12px;margin-top:2px}
+.btx .bt-bl li.bt-tot span,.btx .bt-bl li.bt-tot b{font-weight:700;color:#18181b;font-size:15px}
+.btx .bt-save{margin-top:16px;padding:16px;border:1px solid #e6e6e3;border-radius:16px;display:flex;flex-direction:column;gap:12px}
+.btx .bt-save .bt-srow2{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.btx .bt-save .bt-srow2 .bt-f{flex:1 1 160px}
+.btx .bt-save .bt-btn.bt-pri{flex:1 1 160px;justify-content:center}
+.btx .bt-hist{list-style:none;margin:0;padding:0}
+.btx .bt-hist li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #f0f0ee}
+.btx .bt-hist li:first-child{border-top:0}
+.btx .bt-hist b{display:block;font-size:13.5px;font-weight:600}
+.btx .bt-hist small{color:#64748b;font-size:12.5px}
+.btx .bt-tag{height:24px;padding:0 10px;border-radius:999px;background:#f4f4f5;font-size:11.5px;font-weight:700;color:#3f3f46;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btx .bt-muted{color:#64748b}
+.btx .bt-ro{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0 0;font-size:13.5px;color:#3f3f46}
+.btx .bt-ro b{font-weight:600;color:#18181b}
+.btx .bt-pts{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:#f4f4f5;color:#3f3f46;font-size:11px;font-weight:700;margin-left:6px;vertical-align:1px}
+.btx .bt-stp{display:inline-flex;align-items:center;border:1px solid #e6e6e3;border-radius:12px;overflow:hidden;height:44px}
+.btx .bt-stp button{width:44px;height:44px;border:0;background:#fff;font:600 18px/1 inherit;font-family:inherit;color:#18181b;cursor:pointer}
+.btx .bt-stp button:disabled{color:#a1a1aa;cursor:default}
+.btx .bt-stp output{min-width:44px;text-align:center;font-weight:700;font-size:15px;border-left:1px solid #e6e6e3;border-right:1px solid #e6e6e3;line-height:42px}
+.btx .bt-tot2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid #f0f0ee}
+.btx .bt-tot2 span{font-size:13.5px;font-weight:600;color:#3f3f46}
+.btx .bt-tot2 b{font-size:18px;font-weight:700;letter-spacing:-.3px}
+.btx .bt-bn{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;padding-top:6px;border-top:1px solid #f0f0ee}
+.btx .bt-bn label{font-size:11px !important;font-weight:600 !important;color:#64748b !important;display:block !important}
+.btx .bt-bn input{width:44px;height:28px;border:1px solid #e6e6e3;border-radius:8px;text-align:center;font:600 13px inherit;font-family:inherit;padding:0}
+.btx .bt-adj{display:block;margin-top:4px;font-size:11px;color:#64748b;line-height:1.3}
+.btx.ph .bt-cbody{grid-template-columns:minmax(0,1fr)}
+.btx.ph .bt-left{border-right:0;padding:0 16px 8px}
+.btx.ph .bt-right{padding:0 16px 20px;border-top:1px solid #e6e6e3}
+.btx.ph .bt-chead{padding:18px 16px}
+.btx.ph .bt-hact{width:100%}
+.btx.ph .bt-hact .bt-btn{flex:1;justify-content:center}
+.btx.ph .bt-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.btx.ph .bt-seg.bt-s5 button:last-child{grid-column:1/-1}
+.btx.ph .bt-seg.bt-fit{display:grid;width:100%}
+.btx.ph .bt-grid12{grid-template-columns:repeat(2,minmax(0,1fr))}
+.btx.ph .bt-row3{grid-template-columns:minmax(0,1fr)}
+.btx.ph .bt-srow{grid-template-columns:minmax(0,1fr)}
+@media (max-width:760px){.btx .bt-cbody{grid-template-columns:minmax(0,1fr)}.btx .bt-left{border-right:0}.btx .bt-grid12{grid-template-columns:repeat(2,minmax(0,1fr))}.btx .bt-row3{grid-template-columns:minmax(0,1fr)}.btx .bt-srow{grid-template-columns:minmax(0,1fr)}.btx .bt-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.btx .bt-seg.bt-fit{display:grid;width:100%}}
+
+.btx .bt-err{margin-top:12px;padding:12px 14px;border-radius:12px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:13px}
+.btx .bt-m input[type=text]{min-width:0}
+.btx .bt-inp input[type=date]{min-height:40px}

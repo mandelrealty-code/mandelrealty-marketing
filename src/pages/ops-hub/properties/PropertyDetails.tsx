@@ -4,7 +4,7 @@ import { formatDisplayDate } from "../../clients/format";
 import { ContractsCard } from "../clients/ContractsCard";
 import { Icon } from "../clients/icons";
 import { Chip, ErrorBanner } from "../clients/uiBits";
-import { BillingCard, type TermsPatch } from "./BillingCard";
+import { BillingCard } from "./BillingCard";
 import { EarningsCards } from "./EarningsCard";
 import {
   ActiveChip,
@@ -108,9 +108,7 @@ export function PropertyDetails({
   onReviewTasks,
   onCoverUpload,
   onCoverRemove,
-  onChangeRate,
-  onSaveTerms,
-  onSetFirstRate,
+  onBillingSaved,
   onMarkMat,
   onOpenStatement,
   onToast,
@@ -132,9 +130,7 @@ export function PropertyDetails({
   onReviewTasks: () => void;
   onCoverUpload: (file: File) => void;
   onCoverRemove: () => void;
-  onChangeRate: () => void;
-  onSaveTerms: (patch: TermsPatch) => Promise<void>;
-  onSetFirstRate: (ratePercent: number) => Promise<void>;
+  onBillingSaved: (p: PropertyDetail) => void;
   onMarkMat: (year: number, quarter: number, filed: boolean) => void;
   onOpenStatement: (month: string) => void;
   onToast: (msg: string) => void;
@@ -266,15 +262,7 @@ export function PropertyDetails({
   );
 
   const billing = (
-    <BillingCard
-      property={property}
-      phone={phone}
-      busy={busy}
-      onChangeRate={onChangeRate}
-      onSaveTerms={onSaveTerms}
-      onSetFirstRate={onSetFirstRate}
-      onError={onError}
-    />
+    <BillingCard property={property} phone={phone} onSaved={onBillingSaved} onToast={onToast} />
   );
 
   const hasPermit = Boolean(property.str_permit_number) || Boolean(property.str_permit_issued_on);
@@ -551,13 +539,14 @@ export function PropertyDetails({
           <div className="col">
             {cover}
             {apps}
-            {billing}
             {strCard}
             {matCard}
             {contracts}
           </div>
           <div className="col">{earnings}</div>
         </div>
+        {/* Full width: the card has its own two columns (approved design). */}
+        <div style={{ marginTop: 16 }}>{billing}</div>
       </div>
     </>
   );

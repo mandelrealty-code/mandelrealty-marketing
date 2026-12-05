@@ -58,6 +58,18 @@ export type PmProperty = {
   str_municipality?: string;
   /** Track City of Toronto MAT quarterly filings. */
   mat_required?: boolean;
+  /** Who pays the cleaner (host = owner keeps their own cleaner). */
+  cleaning_paid_by?: "mrg" | "host";
+  cleaning_rate_cents?: number;
+  /** Co-host payout % set on Airbnb (withheld automatically). */
+  cohost_payout_bps?: number | null;
+  payment_method?: "auto_deduction" | "invoice";
+  agreement_start?: string | null;
+  agreement_term_months?: number;
+  launch_package_cents?: number | null;
+  launch_extra_rooms?: number;
+  launch_payment?: "at_signing" | "first_invoice" | "no_upfront" | "installments" | null;
+  launch_paid_on?: string | null;
 };
 
 export type PmCommissionTerm = {
@@ -68,6 +80,10 @@ export type PmCommissionTerm = {
   effective_from: string;
   effective_to: string | null;
   note: string;
+  /** standard | full_service | aligned_growth | confidence_partner | custom (missing before billing plans v1). */
+  plan?: string;
+  /** Growth plans: the above-benchmark rate. rate_bps is the up-to-benchmark rate. */
+  above_bps?: number | null;
 };
 
 export type PmSettings = {

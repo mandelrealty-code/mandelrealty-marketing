@@ -231,14 +231,16 @@ export function breakdownFromFinancials(
   // Airbnb "You earn" identity: room fee + cleaning − host fee (± adjustments).
   // Prefer this over a full guestFees rebuild — extra Hospitable guest-fee lines
   // can make an understated room fee look consistent (e.g. $2,371 + $450 fees).
+  // Taxes the platform passes to the host (host.taxes, e.g. "Sales tax" / "VAT/GST") are part of the payout
+  // but never part of the room fee: taxes pass through. Without this they were folded into accommodation.
   if (hostRevenue) {
     const rebuildAirbnb = (accom: number) =>
-      accom + cleaning + hostFeesSigned + adjustmentsSigned;
+      accom + cleaning + hostFeesSigned + adjustmentsSigned + taxesSigned;
     const errAirbnb = Math.abs(rebuildAirbnb(accommodation) - hostRevenue);
     if (errAirbnb > 1) {
       const derived = Math.max(
         0,
-        hostRevenue - cleaning - hostFeesSigned - adjustmentsSigned,
+        hostRevenue - cleaning - hostFeesSigned - adjustmentsSigned - taxesSigned,
       );
       if (Math.abs(rebuildAirbnb(derived) - hostRevenue) <= 1) {
         accommodation = derived;
