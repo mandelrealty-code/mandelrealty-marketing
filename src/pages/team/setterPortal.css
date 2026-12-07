@@ -286,3 +286,24 @@
 .stp .thr{border-right:0;border-bottom:1px solid var(--line-2);min-height:360px}
 .stp .lph{flex-wrap:wrap}
 }
+
+/* Desktop: the contact list and the chat each scroll in their own fixed panel. */
+@media (min-width:900px){
+.stp .split{height:calc(100dvh - 200px);min-height:480px;align-items:stretch}
+.stp .lcard{display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
+.stp .lcard>*{flex:none}
+.stp .lcard .lh{position:sticky;top:0;background:#fff;z-index:2}
+.stp .lp{display:flex;flex-direction:column;min-height:0}
+.stp .lp>*{flex:none}
+.stp .lp>.lpb{flex:1 1 auto;min-height:0;grid-template-rows:minmax(0,1fr)}
+.stp .thr{min-height:0}
+.stp .msgs{overflow-y:auto;min-height:0;justify-content:flex-start;overscroll-behavior:contain}
+.stp .msgs>:first-child{margin-top:auto}
+.stp .det{overflow-y:auto;min-height:0}
+.stp .lp>.nolead{flex:1 1 auto}
+}
+@media (min-width:900px) and (max-width:1240px){
+.stp .lp>.lpb{grid-template-rows:minmax(0,1fr) auto}
+.stp .thr{min-height:0}
+.stp .det{max-height:190px}
+}

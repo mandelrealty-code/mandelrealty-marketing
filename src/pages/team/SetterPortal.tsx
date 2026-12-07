@@ -216,6 +216,13 @@ export function SetterPortal({ user }: { user: PortalUser }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(() => new URLSearchParams(window.location.search).get("lead"));
   const [thread, setThread] = useState<{ messages: Msg[]; calls: CallPub[] } | null>(null);
+  // The chat scrolls inside its own panel; keep it pinned to the newest message.
+  const msgsRef = useRef<HTMLDivElement>(null);
+  const threadSize = thread ? thread.messages.length + thread.calls.length : 0;
+  useEffect(() => {
+    const el = msgsRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [sel, threadSize]);
   const [call, setCall] = useState<LiveCall | null>(null);
   const [dialing, setDialing] = useState(false);
   const [slots, setSlots] = useState<Slot[] | null>(null);
@@ -952,7 +959,9 @@ export function SetterPortal({ user }: { user: PortalUser }) {
     }
     return (
       <div className="thr">
-        <div className="msgs">{out}</div>
+        <div className="msgs" ref={msgsRef}>
+          {out}
+        </div>
         <form
           className="composer"
           onSubmit={(e) => {
