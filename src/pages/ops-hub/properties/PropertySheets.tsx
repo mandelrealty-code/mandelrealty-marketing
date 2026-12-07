@@ -999,7 +999,7 @@ export function AppLinksSheet({
         <Field
           label="Hospitable ID"
           opt={!form.hospitable_property_id}
-          hint="The listing UUID. Cleaner Hub, Guidebook and Cohost all use it."
+          hint="The listing UUID. Cleaner Hub and Guidebook both use it."
         >
           {hospitableUnits.length > 0 ? (
             <select

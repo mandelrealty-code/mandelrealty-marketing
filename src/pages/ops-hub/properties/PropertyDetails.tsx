@@ -32,8 +32,6 @@ function appRows(p: PropertyDetail): AppRow[] {
   const cleanerBase =
     (import.meta.env.VITE_CLEANER_HUB_URL as string | undefined)?.replace(/\/$/, "") || "https://portal.stravo.ai";
   const guidebookBase = (import.meta.env.VITE_GUIDEBOOK_URL as string | undefined)?.replace(/\/$/, "");
-  const cohostBase =
-    (import.meta.env.VITE_COHOST_URL as string | undefined)?.replace(/\/$/, "") || "https://chat.stravo.ai";
   const hid = p.hospitable_property_id || "";
   const dashId = (p.hospitable_dashboard_id || "").trim();
   const hub = p.hub_property_id || "";
@@ -69,16 +67,6 @@ function appRows(p: PropertyDetail): AppRow[] {
       value: gid,
       display: gid ? <span className="idtxt">{gid}</span> : <span className="meta">Not set</span>,
       href: gid && guidebookBase ? `${guidebookBase}/editor/${gid}` : guidebookBase || "",
-      openLabel: "Open",
-    },
-    {
-      key: "cohost",
-      name: "Cohost",
-      letter: "Co",
-      hue: 300,
-      value: hid,
-      display: hid ? <span className="meta">Uses the Hospitable ID</span> : <span className="meta">Not set</span>,
-      href: `${cohostBase}/`,
       openLabel: "Open",
     },
   ];

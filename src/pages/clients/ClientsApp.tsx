@@ -1747,9 +1747,6 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
             const guidebookBase = (
               import.meta.env.VITE_GUIDEBOOK_URL as string | undefined
             )?.replace(/\/$/, "");
-            const cohostBase =
-              (import.meta.env.VITE_COHOST_URL as string | undefined)?.replace(/\/$/, "") ||
-              "https://chat.stravo.ai";
             const hid = propertyDetail.hospitable_property_id || "";
             const dashId = (
               propertyDetail.hospitable_dashboard_id || ""
@@ -1805,14 +1802,6 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
                 how: "Connect in Guidebook, then paste the /editor/… id here (optional).",
                 copyable: Boolean(propertyDetail.guidebook_property_id),
               },
-              {
-                label: "CohostAI",
-                ok: Boolean(hid),
-                value: hid ? "Same as Hospitable UUID" : "",
-                href: `${cohostBase}/`,
-                how: "Sync Properties in Cohost Setup. Uses the Hospitable UUID automatically.",
-                copyable: Boolean(hid),
-              },
             ];
             return (
               <>
@@ -1833,22 +1822,13 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1.5 pt-0.5">
-                  {row.copyable && row.value && row.value !== "Same as Hospitable UUID" ? (
+                  {row.copyable && row.value ? (
                     <button
                       type="button"
                       onClick={() => void copyValue(row.label, row.value)}
                       className="text-[12px] font-semibold text-[#c4a35a]"
                     >
                       Copy
-                    </button>
-                  ) : null}
-                  {row.label === "CohostAI" && hid ? (
-                    <button
-                      type="button"
-                      onClick={() => void copyValue("Hospitable UUID", hid)}
-                      className="text-[12px] font-semibold text-[#c4a35a]"
-                    >
-                      Copy UUID
                     </button>
                   ) : null}
                   {row.href ? (
@@ -3222,7 +3202,7 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
               />
               <p className="text-[12px] text-[#6f6a65]">
                 Numeric Copy ID / URL segment only — so Open opens that property in Hospitable. Not
-                used by Cleaner, Guidebook, or Cohost.
+                used by Cleaner or Guidebook.
               </p>
             </div>
             <div className="flex flex-col gap-1.5">
