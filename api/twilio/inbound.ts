@@ -31,6 +31,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     sid = String(body?.MessageSid ?? "");
   }
 
+  // Ryan answering a setter's "Text Ryan" ask: route it to her call screen, not a lead's conversation.
+  try {
+    const { maybeHandleRyanReply } = await import("../../shared/setter/ryanDesk.js");
+    if (await maybeHandleRyanReply(from, text)) {
+      res.setHeader("Content-Type", "text/xml");
+      return res.status(200).send('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
+    }
+  } catch (err) {
+    console.error("[twilio-inbound] Ryan reply check failed", err);
+  }
+
   let leadId: string | null = null;
   try {
     const recorded = await recordInboundSms({

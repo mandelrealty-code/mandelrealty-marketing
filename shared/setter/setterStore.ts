@@ -247,7 +247,7 @@ export async function setterThread(user: StaffUser, leadId: string) {
         created_at: m.created_at,
         direction: m.direction,
         body: str(m.body),
-        kind: m.meta?.type === "booking_confirmed" ? "booking" : m.meta?.ai_generated ? "ai" : m.meta?.pre_call ? "pre_call" : m.direction === "outbound" ? "human" : "lead",
+        kind: m.meta?.type === "booking_confirmed" ? "booking" : m.meta?.booking_confirm_sms ? "confirm" : m.meta?.ai_generated ? "ai" : m.meta?.pre_call ? "pre_call" : m.direction === "outbound" ? "human" : "lead",
       }),
     ),
     calls: ((callRows ?? []) as unknown as CallLite[]).map((c) => publicCall(c, user.id)),
@@ -324,13 +324,30 @@ export async function setterStartCall(user: StaffUser, leadId: string) {
   return { ok: true as const, call_id: started.callId, dial_started_at: dialStartedAt };
 }
 
-async function ownCall(user: StaffUser, callId: string): Promise<(CallLite & { lead_id: string; call_sid: string | null; conference_name: string | null }) | null> {
+type OwnCall = CallLite & {
+  lead_id: string;
+  call_sid: string | null;
+  conference_name: string | null;
+  transfer_status: string | null;
+  error: string | null;
+  meta: Record<string, unknown> | null;
+};
+
+async function ownCall(user: StaffUser, callId: string): Promise<OwnCall | null> {
   const { data } = await db()
     .from("lead_calls")
-    .select(`${CALL_COLS}, call_sid, conference_name`)
+    .select(`${CALL_COLS}, call_sid, conference_name, transfer_status, error, meta`)
     .eq("id", callId)
     .maybeSingle();
-  const row = data as unknown as (CallLite & { call_sid: string | null; conference_name: string | null }) | null;
+  const row = data as unknown as
+    | (CallLite & {
+        call_sid: string | null;
+        conference_name: string | null;
+        transfer_status: string | null;
+        error: string | null;
+        meta: Record<string, unknown> | null;
+      })
+    | null;
   if (!row || row.setter_user_id !== user.id) return null;
   return row;
 }
@@ -338,14 +355,25 @@ async function ownCall(user: StaffUser, callId: string): Promise<(CallLite & { l
 export async function setterCallState(user: StaffUser, callId: string) {
   const row = await ownCall(user, callId);
   if (!row) return null;
-  return { ...publicCall(row, user.id), status: row.status, server_now: new Date().toISOString() };
+  const m = row.meta || {};
+  return {
+    ...publicCall(row, user.id),
+    status: row.status,
+    transfer_status: row.transfer_status ?? null,
+    error: row.error ?? null,
+    ryan_ask_at: typeof m.ryan_ask_at === "string" ? m.ryan_ask_at : null,
+    ryan_ask_body: typeof m.ryan_ask_body === "string" ? m.ryan_ask_body : "",
+    ryan_reply: m.ryan_reply === "yes" || m.ryan_reply === "no" ? m.ryan_reply : null,
+    server_now: new Date().toISOString(),
+  };
 }
 
 export async function setterCallAction(user: StaffUser, callId: string, action: string, value?: unknown) {
   const row = await ownCall(user, callId);
   if (!row) return { ok: false, error: "Call not found." };
   const env = twilioEnv();
-  const { endCrmCall, leaveCrmCall, transferCrmCall } = await import("../clickToCall.js");
+  const { endCrmCall, leaveCrmCall, transferCrmCall, cancelCrmTransfer } = await import("../clickToCall.js");
+  if (action === "cancel_transfer") return cancelCrmTransfer({ leadId: row.lead_id, env });
   if (action === "end") return endCrmCall({ leadId: row.lead_id, env });
   if (action === "transfer") return transferCrmCall({ leadId: row.lead_id, env });
   if (action === "leave") {
@@ -431,6 +459,14 @@ export async function setterSaveOutcome(
     });
     if (!booked.ok) return { ok: false, error: booked.error };
     label = booked.label;
+    // The lead gets the confirmation text right away (Ryan availability design, board "Booked").
+    const { sendBookingConfirmationSms } = await import("../crmCalendar.js");
+    await sendBookingConfirmationSms({
+      leadName: str(lead.name).split(/\s+/)[0] || "there",
+      leadPhone: lead.phone,
+      label,
+      leadId: lead.id,
+    }).catch(() => undefined);
     slotIso = new Date(input.slot.start).toISOString();
   }
 

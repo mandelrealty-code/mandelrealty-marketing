@@ -1623,3 +1623,38 @@ export function matchSlotFromReply(
 
   return null;
 }
+
+/** Raw events on the connected calendar between two times (for the setter's "Ryan right now" card). */
+export type RawCalendarEvent = {
+  status?: string;
+  transparency?: string;
+  eventType?: string;
+  hangoutLink?: string;
+  conferenceData?: { entryPoints?: unknown[] };
+  attendees?: { self?: boolean; responseStatus?: string }[];
+  start?: { dateTime?: string; date?: string };
+  end?: { dateTime?: string; date?: string };
+};
+
+export async function listRawCalendarEvents(
+  timeMin: Date,
+  timeMax: Date,
+): Promise<{ ok: true; events: RawCalendarEvent[] } | { ok: false; error: string }> {
+  const accessToken = await getCalendarAccessToken();
+  if (!accessToken) {
+    return { ok: false, error: "Google Calendar is not connected. Connect Gmail in Settings → Connectors." };
+  }
+  const params = new URLSearchParams({
+    timeMin: timeMin.toISOString(),
+    timeMax: timeMax.toISOString(),
+    singleEvents: "true",
+    orderBy: "startTime",
+    maxResults: "250",
+  });
+  const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${params}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const data = (await res.json().catch(() => ({}))) as { items?: RawCalendarEvent[]; error?: { message?: string } };
+  if (!res.ok) return { ok: false, error: data.error?.message || "Could not read Google Calendar." };
+  return { ok: true, events: data.items ?? [] };
+}

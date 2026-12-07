@@ -40,6 +40,24 @@ type Lead = {
 };
 
 type Msg = { id: string; created_at: string; direction: string; body: string; kind: string };
+/** Live call fields only the call poll returns (Ryan ask + transfer progress). */
+type CallLive = CallPub & {
+  transfer_status?: string | null;
+  error?: string | null;
+  ryan_ask_at?: string | null;
+  ryan_ask_body?: string;
+  ryan_reply?: "yes" | "no" | null;
+};
+type RyanState = {
+  ok: boolean;
+  error?: string;
+  state?: "free" | "busy" | "call";
+  until_iso?: string | null;
+  strip?: ("free" | "busy" | "call")[];
+  strip_start_iso?: string;
+  now_pct?: number;
+};
+type Picker = { pick: Slot | null; more: boolean; note: string };
 type Slot = { start: string; end: string; label: string };
 type Settings = {
   alert_push: boolean;
@@ -58,8 +76,13 @@ type LiveCall = {
   id: string;
   leadId: string;
   xfer: boolean;
+  xferAt: number;
   muted: boolean;
-  server: CallPub | null;
+  server: CallLive | null;
+  /** Book a time inside the call bar. */
+  book: boolean;
+  bk: Picker;
+  booked: string;
   ending: boolean;
   out: string;
   slot: Slot | null;
@@ -175,6 +198,9 @@ const I: Record<string, string> = {
   xfer: '<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 4v16"/>',
   send: '<path d="M4 12 20 4l-6 16-3-7z"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h0"/>',
+  sms: '<path d="M4 5h16v11H9l-5 4z"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
 };
 function Ic({ n, c = "" }: { n: string; c?: string }) {
   return <svg className={`i ${c}`} viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: I[n] || "" }} />;
@@ -228,6 +254,9 @@ export function SetterPortal({ user }: { user: PortalUser }) {
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [slotErr, setSlotErr] = useState("");
   const [moreSlots, setMoreSlots] = useState(false);
+  const [ryan, setRyan] = useState<RyanState | null>(null);
+  const [hb, setHb] = useState<(Picker & { booked: string }) | null>(null);
+  const [rtoast, setRtoast] = useState<"yes" | "no" | null>(null);
   const [week, setWeek] = useState<number | null>(null);
   const [per, setPer] = useState<Period>("week");
   const [perSecs, setPerSecs] = useState<{ secs: number; from: string; to: string } | null>(null);
@@ -323,10 +352,11 @@ export function SetterPortal({ user }: { user: PortalUser }) {
     if (!callId || callDone) return;
     const poll = async () => {
       try {
-        const d = await teamGet<{ call: CallPub & { server_now: string } }>("setter_call", { call_id: callId });
+        const d = await teamGet<{ call: CallLive & { server_now: string } }>("setter_call", { call_id: callId });
         setOffset(new Date(d.call.server_now).getTime() - Date.now());
         setCall((c) => {
           if (!c || c.id !== callId) return c;
+          if (d.call.ryan_reply && !c.server?.ryan_reply) setRtoast(d.call.ryan_reply);
           // Nobody answered: No answer is pre-picked, as in the design.
           const auto = d.call.setter_left_at && !d.call.answered_at ? "no_answer" : "";
           const saved = c.saved || Boolean(d.call.outcome);
@@ -344,6 +374,21 @@ export function SetterPortal({ user }: { user: PortalUser }) {
     const t = window.setInterval(poll, 1500);
     return () => window.clearInterval(t);
   }, [callId, callDone, loadWeek, loadContacts]);
+
+  // Ryan right now: from his connected Google Calendar. Faster while a call is live.
+  const callLive = Boolean(call && !call.server?.setter_left_at);
+  useEffect(() => {
+    if (!sel || view !== "contacts") return;
+    const load = () =>
+      teamGet<RyanState>("setter_ryan")
+        .then(setRyan)
+        .catch((e) => setRyan({ ok: false, error: errText(e, "Could not read Ryan's calendar.") }));
+    void load();
+    const t = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, callLive ? 15000 : 30000);
+    return () => window.clearInterval(t);
+  }, [sel, view, callLive]);
 
   useEffect(() => {
     if (view === "time") {
@@ -374,9 +419,16 @@ export function SetterPortal({ user }: { user: PortalUser }) {
   const otherClaim = (l: Lead) => (l.claim && !l.claim.mine ? l.claim : null);
   const liveOn = (l: Lead) => Boolean(call && call.leadId === l.id && !call.server?.setter_left_at);
 
-  const phase = (c: LiveCall): "dial" | "live" | "xfer" | "done" => {
+  const phase = (c: LiveCall): "dial" | "live" | "ring" | "joined" | "noans" | "done" => {
     if (c.server?.setter_left_at) return "done";
-    if (c.xfer) return "xfer";
+    if (c.xfer) {
+      const st = c.server?.status || "";
+      if (st === "transfer_connected" || c.server?.transfer_status === "connected") return "joined";
+      if (st === "transferring" || c.server?.transfer_status === "connecting") return "ring";
+      // Until the first poll after pressing Transfer comes back, show ringing.
+      if (Date.now() - c.xferAt < 5000) return "ring";
+      return "noans";
+    }
     if (c.server?.answered_at) return "live";
     return "dial";
   };
@@ -384,6 +436,7 @@ export function SetterPortal({ user }: { user: PortalUser }) {
   /* ----- actions ----- */
 
   const openLead = (id: string) => {
+    if (id !== sel) setHb(null);
     setSel(id);
     setView("contacts");
     if (call && call.leadId !== id && phase(call) === "done") setCall(null);
@@ -396,14 +449,20 @@ export function SetterPortal({ user }: { user: PortalUser }) {
     setSel(l.id);
     setView("contacts");
     setSlots(null);
+    setHb(null);
+    setRtoast(null);
     try {
       const r = await teamPost<{ call_id: string; dial_started_at: string }>("setter_call_start", { lead_id: l.id });
       setCall({
         id: r.call_id,
         leadId: l.id,
         xfer: false,
+        xferAt: 0,
         muted: false,
         ending: false,
+        book: false,
+        bk: { pick: null, more: false, note: "" },
+        booked: "",
         server: {
           id: r.call_id,
           mine: true,
@@ -434,13 +493,17 @@ export function SetterPortal({ user }: { user: PortalUser }) {
     }
   };
 
-  const action = async (a: "end" | "transfer" | "leave" | "mute", value?: boolean) => {
+  const action = async (a: "end" | "transfer" | "leave" | "mute" | "cancel_transfer", value?: boolean) => {
     if (!call) return;
     setBusy(a);
     try {
       await teamPost("setter_call_action", { call_id: call.id, action: a, value });
       if (a === "end") setCall((c) => (c ? { ...c, ending: true } : c));
-      if (a === "transfer") setCall((c) => (c ? { ...c, xfer: true } : c));
+      if (a === "transfer") {
+        setRtoast(null);
+        setCall((c) => (c ? { ...c, xfer: true, xferAt: Date.now(), book: false } : c));
+      }
+      if (a === "cancel_transfer") setCall((c) => (c ? { ...c, xfer: false } : c));
       if (a === "mute") setCall((c) => (c ? { ...c, muted: Boolean(value) } : c));
       if (a === "leave") {
         setCall((c) => (c ? { ...c, ending: true, saved: true, out: "transferred", savedLabel: "" } : c));
@@ -453,19 +516,72 @@ export function SetterPortal({ user }: { user: PortalUser }) {
     }
   };
 
+  const loadSlots = (force = false) => {
+    if (slots !== null && !force) return;
+    setSlots(null);
+    setSlotErr("");
+    teamGet<{ slots: Slot[]; error?: string }>("setter_slots")
+      .then((d) => {
+        setSlots(d.slots);
+        if (d.error) setSlotErr(d.error);
+      })
+      .catch((e) => {
+        setSlots([]);
+        setSlotErr(errText(e, "Could not load Ryan's times."));
+      });
+  };
+
   const pickOutcome = (v: string) => {
     setCall((c) => (c ? { ...c, out: v, slot: v === "booked" ? c.slot : null } : c));
-    if (v === "booked" && slots === null) {
-      setSlotErr("");
-      teamGet<{ slots: Slot[]; error?: string }>("setter_slots")
-        .then((d) => {
-          setSlots(d.slots);
-          if (d.error) setSlotErr(d.error);
-        })
-        .catch((e) => {
-          setSlots([]);
-          setSlotErr(errText(e, "Could not load Ryan's times."));
-        });
+    if (v === "booked") loadSlots();
+  };
+
+  const askRyan = async () => {
+    if (!call) return;
+    setBusy("ask");
+    try {
+      const r = await teamPost<{ asked_at: string }>("setter_ask_ryan", { call_id: call.id });
+      setCall((c) => (c && c.server ? { ...c, server: { ...c.server, ryan_ask_at: r.asked_at, ryan_reply: null } } : c));
+      say("Text sent to Ryan");
+    } catch (e) {
+      say(errText(e, "Could not text Ryan."));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const openCallBook = () => {
+    setRtoast(null);
+    setCall((c) => (c ? { ...c, book: true, xfer: false } : c));
+    loadSlots(true);
+  };
+
+  const bookNow = async (ctx: "call" | "head") => {
+    if (!lead) return;
+    const o = ctx === "call" ? call?.bk : hb;
+    if (!o?.pick) return;
+    setBusy("book");
+    try {
+      const r = await teamPost<{ label: string; sms_sent?: boolean; sms_error?: string }>("setter_book", {
+        lead_id: lead.id,
+        slot: { start: o.pick.start, end: o.pick.end },
+        note: o.note,
+        call_id: ctx === "call" && call ? call.id : undefined,
+      });
+      if (ctx === "call") {
+        setCall((c) => (c ? { ...c, book: false, booked: r.label, out: "booked", savedLabel: r.label } : c));
+      } else {
+        setHb((h) => (h ? { ...h, booked: r.label } : h));
+      }
+      say(r.sms_sent ? "Confirmation text sent" : `Booked. The text didn’t send: ${r.sms_error || "try from the thread"}`);
+      setSlots(null);
+      void loadContacts();
+      void loadThread(lead.id);
+    } catch (e) {
+      say(errText(e, "Could not book that time."));
+      loadSlots(true);
+    } finally {
+      setBusy("");
     }
   };
 
@@ -696,6 +812,150 @@ export function SetterPortal({ user }: { user: PortalUser }) {
     );
   };
 
+  const ryanInfo = (): { c: string; t: string; s: string } | null => {
+    if (!ryan) return null;
+    if (!ryan.ok) return { c: "amber", t: "Calendar not available", s: ryan.error || "Could not read Ryan’s calendar" };
+    const until = ryan.until_iso ? hmTime(ryan.until_iso) : "";
+    if (ryan.state === "call") return { c: "red", t: `On a call${until ? ` until ${until}` : ""}`, s: "In a Google Meet call right now" };
+    if (ryan.state === "busy") return { c: "amber", t: `Blocked off${until ? ` until ${until}` : ""}`, s: "Time blocked on his calendar" };
+    return { c: "green", t: until ? `Free until ${until}` : "Free right now", s: "Nothing on his calendar right now" };
+  };
+
+  const ryanCard = () => {
+    const R = ryanInfo();
+    if (!R) return null;
+    const start = ryan?.strip_start_iso ? new Date(ryan.strip_start_iso).getTime() : 0;
+    const lab = (i: number) =>
+      new Date(start + i * 1800_000).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M$/, "");
+    const word = (b: string) => (b === "free" ? "Free" : b === "call" ? "On a call" : "Busy");
+    return (
+      <div className="dsec ryc">
+        <h5>Ryan right now</h5>
+        <div className="ryr">
+          <span className={`rdot ${R.c}`} />
+          <b>{R.t}</b>
+        </div>
+        <p className="rys">
+          {R.s}
+          {ryan?.ok ? " · from Ryan’s Google Calendar" : ""}
+        </p>
+        {ryan?.ok && ryan.strip ? (
+          <div className="rstrip" role="img" aria-label="Ryan’s next 3 hours">
+            <div className="rcells">
+              {ryan.strip.map((b, i) => (
+                <span key={i} className={`rc ${b}`} title={`${lab(i)} ${word(b)}`} />
+              ))}
+              <span className="nowm" style={{ left: `${ryan.now_pct ?? 0}%` }}>
+                <i>Now</i>
+              </span>
+            </div>
+            <div className="rlab">
+              {ryan.strip.map((_, i) => (
+                <span key={i}>{lab(i)}</span>
+              ))}
+            </div>
+            <div className="rleg">
+              <span>
+                <i className="rc free" />
+                Free
+              </span>
+              <span>
+                <i className="rc busy" />
+                Busy
+              </span>
+              <span>
+                <i className="rc call" />
+                On a call
+              </span>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  const picker = (ctx: "call" | "head") => {
+    const o: Picker | null = ctx === "call" ? call?.bk ?? null : hb;
+    if (!o) return null;
+    const upd = (patch: Partial<Picker>) =>
+      ctx === "call"
+        ? setCall((c) => (c ? { ...c, bk: { ...c.bk, ...patch } } : c))
+        : setHb((h) => (h ? { ...h, ...patch } : h));
+    const list = slots ? (o.more ? slots : slots.slice(0, 4)) : [];
+    return (
+      <div className="bk">
+        <div className="bkh">
+          <b>
+            <Ic n="cal" c="sm" />
+            Pick a time with Ryan
+          </b>
+          <span className="mut">{ctx === "call" ? "Stay on the line while you pick." : "The lead gets a confirmation text right away."}</span>
+        </div>
+        {slots === null ? <p className="mut">Loading Ryan’s times…</p> : null}
+        {slots && !slots.length ? <p className="mut">{slotErr || "No open times."}</p> : null}
+        {slots && slots.length ? (
+          <div className="chips" role="group" aria-label="Ryan’s open times">
+            {list.map((x) => {
+              const [day, time] = x.label.split(" · ");
+              return (
+                <button key={x.start} type="button" aria-pressed={o.pick?.start === x.start} onClick={() => upd({ pick: x })}>
+                  <small>{day}</small>
+                  {time || x.label}
+                </button>
+              );
+            })}
+            {!o.more && slots.length > 4 ? (
+              <button type="button" className="more" onClick={() => upd({ more: true })}>
+                More times
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        <label className="flabel" htmlFor={`bn-${ctx}`}>
+          Note for Ryan
+        </label>
+        <input
+          className="input"
+          id={`bn-${ctx}`}
+          placeholder="What should Ryan know before the call?"
+          value={o.note}
+          onChange={(e) => upd({ note: e.target.value })}
+        />
+        <div className="bkf">
+          <button type="button" className="btn primary big2" disabled={!o.pick || busy === "book"} onClick={() => void bookNow(ctx)}>
+            <Ic n="sms" c="sm" />
+            {busy === "book" ? "Booking…" : "Book and text confirmation"}
+          </button>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => (ctx === "call" ? setCall((c) => (c ? { ...c, book: false } : c)) : setHb(null))}
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const bookedBox = (label: string, onClose?: () => void) => (
+    <div className="saved">
+      <span className="bi">
+        <Ic n="check" c="sm" />
+      </span>
+      <span>
+        <b>Booked with Ryan, {label}.</b> Confirmation text sent to the lead.
+        <br />
+        <span className="mut">It’s in the conversation below and on Ryan’s calendar.</span>
+      </span>
+      {onClose ? (
+        <button type="button" className="iconbtn" aria-label="Close" style={{ marginLeft: "auto" }} onClick={onClose}>
+          <Ic n="x" c="sm" />
+        </button>
+      ) : null}
+    </div>
+  );
+
   const callUI = (l: Lead) => {
     if (!call || call.leadId !== l.id || !call.server) return null;
     const s = call.server;
@@ -722,13 +982,138 @@ export function SetterPortal({ user }: { user: PortalUser }) {
         </div>
       );
     }
-    if (p === "live" || p === "xfer") {
+    if (p === "live" || p === "ring" || p === "joined" || p === "noans") {
+      const first = l.name.split(" ")[0] || "the lead";
+      const R = ryanInfo();
+      const busyR = Boolean(ryan?.ok && ryan.state !== "free");
+      const askAt = s.ryan_ask_at || null;
+      const ask = !askAt ? null : s.ryan_reply ? s.ryan_reply : secsBetween(askAt, serverNow) >= 120 ? "timeout" : "wait";
+      const band = (kind: string, icon: string, t: ReactElement | string, sub?: string) => (
+        <div className={`band ${kind}`} role="status">
+          <span className="bi">
+            <Ic n={icon} c="sm" />
+          </span>
+          <span>
+            <b>{t}</b>
+            {sub ? <span className="s">{sub}</span> : null}
+          </span>
+        </div>
+      );
+      const sayLine = (t: string) => (
+        <div className="say">
+          <span>You can say</span>“{t}”
+        </div>
+      );
+      const muteB = (
+        <button key="mute" type="button" className="btn" disabled={busy === "mute"} onClick={() => void action("mute", !call.muted)}>
+          <Ic n="mute" c="sm" />
+          {call.muted ? "Unmute" : "Mute"}
+        </button>
+      );
+      const endB = (
+        <button key="end" type="button" className="btn endcall" disabled={busy === "end" || call.ending} onClick={() => void action("end")}>
+          End call
+        </button>
+      );
+      const bookB = (
+        <button key="book" type="button" className="btn primary" onClick={openCallBook}>
+          <Ic n="cal" c="sm" />
+          Book a time
+        </button>
+      );
+      const xferB = (primary: boolean, dis: boolean) => (
+        <button key="xfer" type="button" className={`btn ${primary ? "primary" : ""}`} disabled={dis || busy === "transfer"} onClick={() => void action("transfer")}>
+          <Ic n="xfer" c="sm" />
+          Transfer to Ryan
+        </button>
+      );
+      const textB = (primary: boolean, dis: boolean, label = "Text Ryan") => (
+        <button key="ask" type="button" className={`btn ${primary ? "primary" : ""}`} disabled={dis || busy === "ask"} onClick={() => void askRyan()}>
+          <Ic n="sms" c="sm" />
+          {label}
+        </button>
+      );
+      let mid: ReactElement | null = null;
+      let btns: ReactElement[] = [];
+      if (p === "ring") {
+        mid = band("amber", "phone", "Ringing Ryan’s phone…", `${first} is still on the line with you. Keep chatting until Ryan joins.`);
+        btns = [
+          <button key="back" type="button" className="btn" disabled={busy === "cancel_transfer"} onClick={() => void action("cancel_transfer")}>
+            Cancel, back to {first}
+          </button>,
+        ];
+      } else if (p === "joined") {
+        mid = band("green", "check", "Ryan joined", `Ryan and ${first} can hear each other. You can drop off now.`);
+        btns = [
+          muteB,
+          <button key="leave" type="button" className="btn primary" disabled={busy === "leave" || call.ending} onClick={() => void action("leave")}>
+            Ryan joined, leave call
+          </button>,
+        ];
+      } else if (p === "noans") {
+        mid = (
+          <>
+            {band("red", "phone", "Ryan didn’t answer", `${first} is still on the line. Go back to them, or book a time.`)}
+            {sayLine("Sorry, Ryan just stepped away. Let’s get you booked in with him.")}
+          </>
+        );
+        btns = [
+          <button key="back" type="button" className="btn" onClick={() => setCall((c) => (c ? { ...c, xfer: false } : c))}>
+            Back to the call
+          </button>,
+          bookB,
+        ];
+      } else if (call.booked) {
+        mid = bookedBox(call.booked);
+        btns = [muteB, endB];
+      } else if (call.book) {
+        mid = picker("call");
+        btns = [muteB, endB];
+      } else if (ask === "yes") {
+        mid = band("green", "check", "Ryan said YES", "Transfer the call now. Ryan is waiting for it.");
+        btns = [muteB, xferB(true, false), endB];
+      } else if (ask === "no" || ask === "timeout") {
+        mid = (
+          <>
+            {band("red", "sms", ask === "no" ? "Ryan said NO" : "No reply from Ryan after 2 minutes", "Ryan can’t take it. Book a time instead.")}
+            {sayLine("Ryan can’t jump on right now. Let’s get you booked in with him.")}
+          </>
+        );
+        btns = [muteB, xferB(false, true), bookB, endB];
+      } else if (ask === "wait") {
+        mid = band(
+          "amber",
+          "sms",
+          <>Asked Ryan · waiting {mmss(secsBetween(askAt, serverNow))}</>,
+          `We texted Ryan: “${s.ryan_ask_body || "Are you available?"}” His reply shows here. ${first} never sees it.`,
+        );
+        btns = [muteB, textB(false, true, "Asked"), xferB(false, false), endB];
+      } else if (busyR) {
+        const onCall = ryan?.state === "call";
+        const until = ryan?.until_iso ? hmTime(ryan.until_iso) : "";
+        mid = (
+          <>
+            {band(
+              onCall ? "red" : "amber",
+              "cal",
+              `${onCall ? `Ryan’s on another call${until ? ` until ${until}` : ""}` : `Ryan’s busy${until ? ` until ${until}` : ""}`}. Book a time instead.`,
+              "You can’t text or transfer to him right now.",
+            )}
+            {sayLine(onCall ? "Ryan’s just finishing another call. Let’s get you booked in." : "Ryan’s tied up right now. Let’s get you booked in with him.")}
+          </>
+        );
+        btns = [muteB, textB(false, true), xferB(false, true), bookB, endB];
+      } else {
+        mid = band("green", "check", ryan?.ok ? "Ryan is free right now" : "Ryan’s calendar couldn’t be read", ryan?.ok ? "Text him first. Transfer once he says yes." : "Text him first to check he’s free.");
+        btns = [muteB, textB(true, false), xferB(false, false), endB];
+      }
       return (
         <div className="cbar" role="status">
           <div className="r1">
-            <span className="cdot" />
+            <span className={`cdot ${p === "ring" ? "amber" : ""}`} />
             <span className="lab">
-              <b>{p === "xfer" ? "Transferring to Ryan" : `On call with ${l.name}`}</b> · {l.phone}
+              <b>{p === "ring" ? "Ringing Ryan…" : p === "joined" ? "Ryan joined the call" : `On call with ${l.name}`}</b> ·{" "}
+              {p === "ring" ? `${first} is on the line` : l.phone}
             </span>
             <span className="tm">{mmss(secsBetween(s.answered_at || s.dial_started_at, serverNow))}</span>
           </div>
@@ -743,33 +1128,16 @@ export function SetterPortal({ user }: { user: PortalUser }) {
               Billable so far<b>{dur(secsBetween(s.dial_started_at, serverNow))}</b>
             </span>
           </div>
-          {p === "xfer" ? (
-            <>
-              <div className="bnote">
-                <Ic n="xfer" c="xs" />
-                Ryan’s phone is ringing. Your time stops when you drop off.
-              </div>
-              <div className="r2">
-                <button type="button" className="btn" disabled={busy === "leave" || call.ending} onClick={() => void action("leave")}>
-                  Ryan joined, leave call
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="r2">
-              <button type="button" className="btn" disabled={busy === "mute"} onClick={() => void action("mute", !call.muted)}>
-                <Ic n="mute" c="sm" />
-                {call.muted ? "Unmute" : "Mute"}
-              </button>
-              <button type="button" className="btn" disabled={busy === "transfer"} onClick={() => void action("transfer")}>
-                <Ic n="xfer" c="sm" />
-                Transfer to Ryan
-              </button>
-              <button type="button" className="btn endcall" disabled={busy === "end" || call.ending} onClick={() => void action("end")}>
-                End call
-              </button>
+          {R && p === "live" && !call.book && !call.booked ? (
+            <div className="rline">
+              <span className={`rdot ${R.c}`} />
+              <span>
+                Ryan: <b>{R.t}</b>
+              </span>
             </div>
-          )}
+          ) : null}
+          <div className="ryblk">{mid}</div>
+          <div className="r2">{btns}</div>
         </div>
       );
     }
@@ -788,7 +1156,7 @@ export function SetterPortal({ user }: { user: PortalUser }) {
               <br />
               <span className="mut">
                 {bk
-                  ? "Ryan’s calendar is updated. Send the confirmation text from the thread when you’re ready."
+                  ? "Confirmation text sent to the lead. It’s on Ryan’s calendar."
                   : call.out === "no_answer"
                     ? "Logged. Try again later or send a text."
                     : "Logged to the lead."}
@@ -895,7 +1263,15 @@ export function SetterPortal({ user }: { user: PortalUser }) {
         continue;
       }
       const out = m.direction === "outbound";
-      const who = !out ? "Text" : m.kind === "ai" ? "AI" : m.kind === "pre_call" ? "Pre-call text" : "Text";
+      const who = !out
+        ? "Text"
+        : m.kind === "ai"
+          ? "AI"
+          : m.kind === "pre_call"
+            ? "Pre-call text"
+            : m.kind === "confirm"
+              ? "Booking confirmation · sent automatically"
+              : "Text";
       items.push({
         at: m.created_at,
         el: (
@@ -1032,12 +1408,26 @@ export function SetterPortal({ user }: { user: PortalUser }) {
               {oc.name.split(" ")[0]} is calling
             </button>
           ) : (
-            <button type="button" className="btn call" disabled={dialing || !lead.phone} onClick={() => void dial(lead)}>
-              <Ic n="phone" c="sm" />
-              {dialing ? "Calling…" : "Call"}
-            </button>
+            <span className="hacts">
+              <button
+                type="button"
+                className="btn bookb"
+                onClick={() => {
+                  setHb({ pick: null, more: false, note: "", booked: "" });
+                  loadSlots(true);
+                }}
+              >
+                <Ic n="cal" c="sm" />
+                Book a time
+              </button>
+              <button type="button" className="btn call" disabled={dialing || !lead.phone} onClick={() => void dial(lead)}>
+                <Ic n="phone" c="sm" />
+                {dialing ? "Calling…" : "Call"}
+              </button>
+            </span>
           )}
         </div>
+        {!busyCall && hb ? <div className="hbk">{hb.booked ? bookedBox(hb.booked, () => setHb(null)) : picker("head")}</div> : null}
         {callUI(lead)}
         <div className="lpb">
           {threadView(lead)}
@@ -1057,6 +1447,7 @@ export function SetterPortal({ user }: { user: PortalUser }) {
                 <dd>{arrived(lead.created_at)}</dd>
               </dl>
             </div>
+            {ryanCard()}
             <div className="dsec">
               <h5>Calling tips</h5>
               <p style={{ margin: 0, fontSize: 13 }}>
@@ -1342,6 +1733,20 @@ export function SetterPortal({ user }: { user: PortalUser }) {
           </nav>
         </main>
       </div>
+      {rtoast ? (
+        <div className={`rtoast ${rtoast === "yes" ? "y" : "n"}`} role="status" aria-live="assertive">
+          <span className="ti">
+            <Ic n={rtoast === "yes" ? "check" : "x"} c="sm" />
+          </span>
+          <span>
+            <b>Ryan replied: {rtoast === "yes" ? "YES" : "NO"}</b>
+            <small>By text, just now</small>
+          </span>
+          <button type="button" className="x" aria-label="Dismiss" onClick={() => setRtoast(null)}>
+            <Ic n="x" c="sm" />
+          </button>
+        </div>
+      ) : null}
       <div className={`toast ${toast ? "show" : ""}`} role="status" aria-live="polite">
         <Ic n="check" c="sm" />
         {toast}

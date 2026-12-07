@@ -54,6 +54,11 @@ export async function handleSetterOp(
     if (op === "setter_time") return res.status(200).json(await setterMyTime(user, asPeriod(req.query.period)));
     if (op === "setter_settings") return res.status(200).json(await setterSettings(user));
     if (op === "setter_slots") return res.status(200).json(await setterOpenSlots());
+    if (op === "setter_ryan") {
+      const { setterRyanStatus } = await import("./ryanDesk.js");
+      const r = await setterRyanStatus();
+      return r.ok ? res.status(200).json(r) : res.status(200).json({ ok: false, error: r.error });
+    }
     return res.status(400).json({ error: "Unknown setter op." });
   }
 
@@ -80,6 +85,25 @@ export async function handleSetterOp(
       outcome: str(body.outcome),
       note: str(body.note),
       slot,
+    });
+    return r.ok ? res.status(200).json(r) : res.status(400).json({ error: r.error });
+  }
+  if (op === "setter_ask_ryan") {
+    const { setterAskRyan } = await import("./ryanDesk.js");
+    const r = await setterAskRyan(user, str(body.call_id));
+    return r.ok ? res.status(200).json(r) : res.status(400).json({ error: r.error });
+  }
+  if (op === "setter_book") {
+    const slot = body.slot && typeof body.slot === "object" ? (body.slot as Record<string, unknown>) : {};
+    const start = str(slot.start);
+    const end = str(slot.end);
+    if (!start || !end) return res.status(400).json({ error: "Pick one of Ryan's times." });
+    const { setterBook } = await import("./ryanDesk.js");
+    const r = await setterBook(user, {
+      leadId: str(body.lead_id),
+      slot: { start, end },
+      note: str(body.note),
+      callId: str(body.call_id) || undefined,
     });
     return r.ok ? res.status(200).json(r) : res.status(400).json({ error: r.error });
   }
