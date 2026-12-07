@@ -1241,6 +1241,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             month: yearMonth,
           });
         }
+        if (op === "month_check") {
+          const propertyId = str(body.property_id);
+          const yearMonth = str(body.month);
+          if (!propertyId || !/^\d{4}-\d{2}$/.test(yearMonth)) {
+            return res.status(400).json({ error: "property_id and month required." });
+          }
+          const { setBillingMonthCheck } = await import("../pm/statementMath.js");
+          await setBillingMonthCheck(
+            propertyId,
+            yearMonth,
+            {
+              bill_missed_cleaning:
+                typeof body.bill_missed_cleaning === "boolean" ? body.bill_missed_cleaning : undefined,
+              checked_codes: Array.isArray(body.checked_codes) ? body.checked_codes.map((c) => String(c)) : undefined,
+            },
+            "admin",
+          );
+          const statement = await buildMonthStatement(propertyId, yearMonth);
+          return res.status(200).json({ statement });
+        }
         if (op === "sync_reviews") {
           const propertyId = str(body.property_id) || undefined;
           const result = await syncHospitableReviews(

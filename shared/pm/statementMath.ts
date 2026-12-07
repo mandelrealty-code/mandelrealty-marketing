@@ -55,6 +55,8 @@ export type StayStatementLine = {
   mrg_cents: number;
   hst_cents: number;
   cleaning_cents: number;
+  /** MRG keeps the guest cleaning fee and pays the cleaner, but this guest wasn't charged one. */
+  cleaning_missed?: boolean;
   /** Net to host for this stay before monthly expenses */
   net_cents: number;
   meta: string;
@@ -117,6 +119,16 @@ export type MonthStatement = {
   growth_fee_cents: number;
   /** MRG pays the cleaner and the host keeps the guest cleaning fee: rate × turnovers, billed to the host. */
   cleaning_bill_cents: number;
+  /** Who pays the cleaner and who keeps the guest cleaning fee: mrg (MRG keeps fee, pays cleaner), host (host keeps fee, MRG cleans and bills), owner (owner handles cleaning). */
+  cleaning_mode: "mrg" | "host" | "owner";
+  cleaning_rate_cents: number;
+  /** MRG keeps the fee: stays where the guest wasn't charged a cleaning fee (MRG paid the cleaner). */
+  cleaning_missed_count: number;
+  cleaning_missed_cents: number;
+  /** Billing card switch: add the missed cleans to this month's owner statement. */
+  bill_missed_cleaning: boolean;
+  /** Reservation codes ticked as matching Airbnb on the Billing card. */
+  checked_codes: string[];
   last_synced_at: string | null;
   reservations: PmReservationRow[];
   expenses: ManualExpense[];
@@ -388,6 +400,44 @@ export async function deleteManualExpense(id: string): Promise<void> {
   if (error) throw error;
 }
 
+export type BillingMonthCheck = { bill_missed_cleaning: boolean; checked_codes: string[] };
+
+export async function getBillingMonthCheck(propertyId: string, yearMonth: string): Promise<BillingMonthCheck> {
+  const none = { bill_missed_cleaning: false, checked_codes: [] as string[] };
+  if (opsActive()) return none;
+  const { data, error } = await db()
+    .from("pm_billing_month_checks")
+    .select("bill_missed_cleaning, checked_codes")
+    .eq("property_id", propertyId)
+    .eq("year_month", yearMonth)
+    .maybeSingle();
+  // Table missing (SQL not run yet) behaves like "nothing ticked".
+  if (error || !data) return none;
+  const row = data as { bill_missed_cleaning?: boolean; checked_codes?: string[] | null };
+  return { bill_missed_cleaning: Boolean(row.bill_missed_cleaning), checked_codes: row.checked_codes ?? [] };
+}
+
+export async function setBillingMonthCheck(
+  propertyId: string,
+  yearMonth: string,
+  patch: { bill_missed_cleaning?: boolean; checked_codes?: string[] },
+  by: string,
+): Promise<BillingMonthCheck> {
+  const cur = await getBillingMonthCheck(propertyId, yearMonth);
+  const next = {
+    bill_missed_cleaning: patch.bill_missed_cleaning ?? cur.bill_missed_cleaning,
+    checked_codes: (patch.checked_codes ?? cur.checked_codes).map((c) => String(c).slice(0, 80)).slice(0, 200),
+  };
+  const { error } = await db()
+    .from("pm_billing_month_checks")
+    .upsert(
+      { property_id: propertyId, year_month: yearMonth, ...next, updated_at: new Date().toISOString(), updated_by: by || null },
+      { onConflict: "property_id,year_month" },
+    );
+  if (error) throw error;
+  return next;
+}
+
 export async function buildMonthStatement(
   propertyId: string,
   yearMonth: string,
@@ -400,10 +450,14 @@ export async function buildMonthStatement(
   const hstBps = Number.isFinite(detail.hst_bps) ? detail.hst_bps : 300;
   const baseMode = normalizeCommissionBaseMode(detail.commission_base_mode);
 
-  const [reservations, expenses] = await Promise.all([
+  const [reservations, expenses, check] = await Promise.all([
     listReservationsForPropertyMonth(propertyId, yearMonth),
     listManualExpenses(propertyId, yearMonth),
+    getBillingMonthCheck(propertyId, yearMonth),
   ]);
+  const cleaningMode: "mrg" | "host" | "owner" =
+    detail.cleaning_paid_by === "host" ? "owner" : keeper === "host" ? "host" : "mrg";
+  let missedCount = 0;
 
   const stays: StayStatementLine[] = [];
   const lines: StatementLine[] = [];
@@ -453,7 +507,10 @@ export async function buildMonthStatement(
     const mrg = split.mrg;
     const hst = split.hst;
     const cleaning = split.cleaning;
-    if (cleaning > 0) cleaningTurnovers += 1;
+    // Every stay is a turnover: the unit is cleaned after each one, whether or not the guest paid a cleaning fee.
+    cleaningTurnovers += 1;
+    const cleaningMissed = cleaningMode === "mrg" && cleaning <= 0;
+    if (cleaningMissed) missedCount += 1;
     const net = split.net;
     const airbnbPayout = split.airbnbPayout;
 
@@ -506,6 +563,7 @@ export async function buildMonthStatement(
       mrg_cents: mrg,
       hst_cents: hst,
       cleaning_cents: cleaning,
+      cleaning_missed: cleaningMissed,
       net_cents: net,
       meta,
     };
@@ -582,13 +640,26 @@ export async function buildMonthStatement(
       meta: `${cleaningTurnovers} turnover${cleaningTurnovers === 1 ? "" : "s"} × ${moneyLabel(cleaningRate)}`,
     });
   }
+  // MRG keeps the guest cleaning fee, but some guests weren't charged one: MRG paid those cleans.
+  // Billed to the owner only when switched on for this month on the Billing card.
+  const missedCents = cleaningRate * missedCount;
+  const missedBill = check.bill_missed_cleaning && missedCents > 0 ? missedCents : 0;
+  if (missedBill > 0) {
+    const missedStays = stays.filter((x) => x.cleaning_missed).map((x) => shortStayRange(x.check_in, x.check_out));
+    lines.push({
+      kind: "expense",
+      label: "Cleaning not charged to guest",
+      amount_cents: -missedBill,
+      meta: `${missedCount} stay${missedCount === 1 ? "" : "s"} × ${moneyLabel(cleaningRate)} · ${missedStays.join(", ")}`,
+    });
+  }
 
   const mrgCleaning = keeper === "mrg" ? cleaningTotal : 0;
   const hostCleaningTotal = keeper === "host" ? cleaningTotal : 0;
   const cohostHstTotal = hstMode === "cohost" ? hstTotal : 0;
   const mrgTake = mrgTotal + cohostHstTotal;
   const netToHost =
-    baseTotal - mrgTotal - cohostHstTotal + hostCleaningTotal - expenseTotal - cleaningBill;
+    baseTotal - mrgTotal - cohostHstTotal + hostCleaningTotal - expenseTotal - cleaningBill - missedBill;
   const netAfterInvoice =
     hstMode === "invoice" ? netToHost - hstTotal : netToHost;
 
@@ -632,7 +703,13 @@ export async function buildMonthStatement(
     benchmark_blocked_nights: blockedNights,
     growth_excess_cents: growthExcess,
     growth_fee_cents: growthFee,
-    cleaning_bill_cents: cleaningBill,
+    cleaning_bill_cents: cleaningBill + missedBill,
+    cleaning_mode: cleaningMode,
+    cleaning_rate_cents: cleaningRate,
+    cleaning_missed_count: missedCount,
+    cleaning_missed_cents: missedCents,
+    bill_missed_cleaning: check.bill_missed_cleaning,
+    checked_codes: check.checked_codes,
     last_synced_at: lastSynced,
     reservations,
     expenses,

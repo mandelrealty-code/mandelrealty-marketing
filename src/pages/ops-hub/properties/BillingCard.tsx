@@ -163,6 +163,14 @@ const pd = (v: string) => {
 const fd = (d: Date | null) =>
   d ? `${MN[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` : "";
 const dim = (y: number, i: number) => new Date(y, i + 1, 0).getDate();
+const MSH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "Nov 14–18" or "Nov 23 – Dec 2". */
+const stayRange = (a?: string | null, b?: string | null) => {
+  if (!a || !b) return a || b || "";
+  const [, m1, d1] = a.split("-").map(Number);
+  const [, m2, d2] = b.split("-").map(Number);
+  return m1 === m2 ? `${MSH[m1 - 1]} ${d1}–${d2}` : `${MSH[m1 - 1]} ${d1} – ${MSH[m2 - 1]} ${d2}`;
+};
 const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const emptyYear = (): YearGrid => ({
@@ -342,6 +350,27 @@ export function BillingCard({
 
   const now = new Date();
   const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  /** The month shown on the card: this month by default, any month back to the agreement start. */
+  const [mk, setMk] = useState(ym);
+  const [mLoad, setMLoad] = useState<"loading" | "ready" | "error">("loading");
+  const [mTry, setMTry] = useState(0);
+  const [copied, setCopied] = useState("");
+  const mY = Number(mk.slice(0, 4));
+  const mI = Number(mk.slice(5, 7)) - 1;
+  const mName = MLONG[mI];
+  const isCur = mk === ym;
+  const monthKeys = useMemo(() => {
+    const st = pd(property.agreement_start || "");
+    const back = new Date(now.getFullYear(), now.getMonth() - 23, 1);
+    let d = st && st > back ? new Date(st.getFullYear(), st.getMonth(), 1) : new Date(now.getFullYear(), now.getMonth() - 11, 1);
+    if (d > now) d = new Date(now.getFullYear(), now.getMonth(), 1);
+    const out: string[] = [];
+    while (d <= now) {
+      out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+      d = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+    }
+    return out;
+  }, [property.agreement_start, ym]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reset = useCallback((p: PropertyDetail, r: BenchmarkRow[]) => {
     const x = termsFrom(p, r);
@@ -401,18 +430,43 @@ export function BillingCard({
     if (!linked) return;
     let live = true;
     setStmtErr("");
+    setMLoad("loading");
     pmGet<{ statement: MonthStatement }>("earnings", {
       property_id: property.id,
-      month: ym,
+      month: mk,
     })
-      .then((d) => live && setStmt(d.statement))
-      .catch(
-        (e) => live && setStmtErr(errMsg(e, "Could not load this month.")),
-      );
+      .then((d) => {
+        if (!live) return;
+        setStmt(d.statement);
+        setMLoad("ready");
+      })
+      .catch((e) => {
+        if (!live) return;
+        setStmtErr(errMsg(e, "Could not load this month."));
+        setMLoad("error");
+      });
     return () => {
       live = false;
     };
-  }, [property.id, linked, ym]);
+  }, [property.id, linked, mk, mTry]);
+
+  /** Save the month review (Bill to owner switch, stays ticked against Airbnb). */
+  const saveCheck = async (patch: { bill_missed_cleaning?: boolean; checked_codes?: string[] }) => {
+    const prev = stmt;
+    if (stmt) setStmt({ ...stmt, ...patch });
+    try {
+      const d = await pmPost<{ statement: MonthStatement }>("earnings", {
+        op: "month_check",
+        property_id: property.id,
+        month: mk,
+        ...patch,
+      });
+      if (d.statement && d.statement.year_month === mk) setStmt(d.statement);
+    } catch (e) {
+      setStmt(prev);
+      onToast(errMsg(e, "Could not save that."));
+    }
+  };
 
   /** Pull bookings from Hospitable now (the daily sync runs at 3 AM). */
   const [pulling, setPulling] = useState(false);
@@ -423,17 +477,18 @@ export function BillingCard({
       const d = await pmPost<{ statement: MonthStatement | null }>("earnings", {
         op: "sync",
         property_id: property.id,
-        month: ym,
+        month: mk,
         lookback: true,
       });
-      if (d.statement && d.statement.year_month === ym) setStmt(d.statement);
+      if (d.statement && d.statement.year_month === mk) setStmt(d.statement);
       else {
         const g = await pmGet<{ statement: MonthStatement }>("earnings", {
           property_id: property.id,
-          month: ym,
+          month: mk,
         });
         setStmt(g.statement);
       }
+      setMLoad("ready");
       onToast("Bookings refreshed from Hospitable");
     } catch (e) {
       setStmtErr(errMsg(e, "Refresh failed."));
@@ -494,10 +549,10 @@ export function BillingCard({
             (stmt.airbnb_host_fees_cents ?? 0);
     const REV = Math.max(0, cents) / 100;
     const TURNS = stmt.cleaning_turnovers || 0;
-    const mi = now.getMonth();
-    const g = t.grid[String(now.getFullYear())];
+    const mi = mI;
+    const g = t.grid[String(mY)];
     const B0 = g?.bm[mi] ?? null;
-    const days = dim(now.getFullYear(), mi);
+    const days = dim(mY, mi);
     const dB = Math.min(g?.blk[mi] ?? 0, days);
     const B = B0 == null ? null : (B0 * (days - dB)) / days;
     let base = 0;
@@ -508,7 +563,48 @@ export function BillingCard({
         gfee = (ab / 100) * Math.max(0, REV - B);
       } else base = (up / 100) * REV;
     } else base = (c / 100) * REV;
-    const clean = t.cpay === "mrg" && t.cfee === "host" ? rate * TURNS : 0;
+    // Cleaning: owner handles it, host keeps the guest fee (MRG bills each turnover), or MRG keeps the fee.
+    const cmode: "owner" | "host" | "mrg" = t.cpay === "host" ? "owner" : t.cfee === "host" ? "host" : "mrg";
+    const sts = stmt.stays || [];
+    const charged = sts.filter((x) => (x.cleaning_cents ?? 0) > 0);
+    const chargedSum = charged.reduce((a, x) => a + (x.cleaning_cents ?? 0), 0) / 100;
+    const missed = cmode === "mrg" ? sts.filter((x) => !((x.cleaning_cents ?? 0) > 0)) : [];
+    const billMiss = Boolean(stmt.bill_missed_cleaning);
+    const missBill = billMiss ? rate * missed.length : 0;
+    const clean = (cmode === "host" ? rate * TURNS : 0) + missBill;
+    const cleanLines: { label: string; sub: string; val: string; cls?: string }[] = [];
+    if (cmode === "owner")
+      cleanLines.push({ cls: "bt-info", label: "Owner handles cleaning", sub: "Nothing to bill", val: "$0.00" });
+    else {
+      cleanLines.push({
+        cls: "bt-info",
+        label: cmode === "host" ? "Cleaning fees charged to guests (kept by owner)" : "Cleaning fees charged to guests",
+        sub: `${charged.length} of ${sts.length} stay${sts.length === 1 ? "" : "s"}`,
+        val: "$" + fmt2(chargedSum),
+      });
+      if (cmode === "host")
+        cleanLines.push({
+          label: "Cleaning to bill",
+          sub: `${TURNS} turnover${TURNS === 1 ? "" : "s"} × $${fmt(rate)}`,
+          val: "$" + fmt2(rate * TURNS),
+        });
+      if (missed.length) {
+        cleanLines.push({
+          cls: "bt-miss",
+          label: "Missed cleaning fees",
+          sub: `${missed.length} stay${missed.length === 1 ? "" : "s"} · MRG paid ${rate ? "$" + fmt(rate * missed.length) : "the cleaner"}`,
+          val: billMiss ? "Billed" : "Not billed",
+        });
+        if (billMiss)
+          missed.forEach((x) =>
+            cleanLines.push({
+              label: "Cleaning not charged to guest",
+              sub: stayRange(x.check_in, x.check_out),
+              val: "$" + fmt2(rate),
+            }),
+          );
+      }
+    }
     // Same HST rules as the month statement: cohost = HST % of the booking base, in the payout; invoice = HST % of MRG's fees.
     const hstA =
       t.hm === "cohost"
@@ -536,20 +632,14 @@ export function BillingCard({
             : "No benchmark set",
         val: "$" + fmt2(gfee),
       });
-    lines.push({
-      label: "Cleaning to bill",
-      sub: clean
-        ? `${TURNS} turnover${TURNS === 1 ? "" : "s"} × $${fmt(rate)}`
-        : "Nothing to bill",
-      val: "$" + fmt2(clean),
-    });
-    lines.push({
+    const taxLines: { label: string; sub: string; val: string }[] = [];
+    taxLines.push({
       label: `HST (${pctS(hst)}%)`,
-      sub: t.hm === "cohost" ? "Added to co-host payout" : "Added to invoice",
+      sub: t.hm === "cohost" ? "Added to co-host payout" : clean ? "On MRG fees and cleaning billed" : "On MRG fees",
       val: "$" + fmt2(hstA),
     });
     if (auto)
-      lines.push({
+      taxLines.push({
         label: `Co-host payout at ${pctS(lower)}% (lower rate)`,
         sub:
           t.hm === "cohost"
@@ -564,13 +654,18 @@ export function BillingCard({
       B,
       dB,
       lines,
+      cleanLines,
+      taxLines,
+      hasMiss: missed.length > 0,
+      billMiss,
+      fees: base + gfee,
       bal,
       over,
       pct,
       barA: over && B ? (B / REV) * 100 : Math.min(100, pct),
       barB: over && B ? ((REV - B) / REV) * 100 : 0,
     };
-  }, [stmt, t, growth, up, ab, c, lower, auto, rate, hst]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stmt, t, growth, up, ab, c, lower, auto, rate, hst, mY, mI]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const essPreview = useMemo(() => {
     if (!ess) return null;
@@ -827,6 +922,204 @@ export function BillingCard({
       cur: h.id === property.current_term?.id,
     };
   });
+
+  /* ---------- Stays for the month, to tick off against Airbnb ---------- */
+  const staysCard = () => {
+    const sts = stmt?.stays ?? [];
+    const ready = mLoad === "ready";
+    const cmode: "owner" | "host" | "mrg" = t.cpay === "host" || ess ? "owner" : t.cfee === "host" ? "host" : "mrg";
+    const REVc = sts.reduce((a, x) => a + (x.base_cents || 0), 0);
+    const feesC = ess ? 0 : Math.round((preview?.fees ?? 0) * 100);
+    const checked = new Set(stmt?.checked_codes ?? []);
+    const m = (c: number) => "$" + fmt2(c / 100);
+    const chan = (p?: string) => {
+      const v = (p || "").toLowerCase();
+      if (v.includes("airbnb")) return "Airbnb";
+      if (v.includes("booking")) return "Booking";
+      if (v.includes("vrbo") || v.includes("homeaway")) return "Vrbo";
+      return v ? "Direct" : "Airbnb";
+    };
+    const rows = sts.map((x, i) => {
+      const code = x.platform_id || x.label;
+      const cf = x.cleaning_cents ?? 0;
+      const miss = cmode === "mrg" && cf <= 0;
+      const noFeeHost = cmode === "host" && cf <= 0;
+      const key = code + i;
+      return {
+        key,
+        code,
+        dates: stayRange(x.check_in, x.check_out),
+        nights: x.nights ? `${x.nights} night${x.nights === 1 ? "" : "s"}` : "",
+        ch: chan(x.platform),
+        acc: m(x.accommodation_cents ?? 0),
+        hf: x.host_fees_cents ? "−" + m(x.host_fees_cents) : "$0.00",
+        cf: m(cf),
+        pay: m(x.airbnb_payout_cents ?? x.net_cents),
+        cnt: m(x.base_cents),
+        fee: ess ? "Flat fee" : m(REVc ? (feesC * x.base_cents) / REVc : 0),
+        flag: miss,
+        chipCls: cmode === "owner" ? "bt-n" : miss || noFeeHost ? "bt-r" : "bt-gc",
+        chip: cmode === "owner" ? "Owner handles cleaning" : cf > 0 ? `Cleaning fee charged $${fmt(cf / 100)}` : "No cleaning fee charged",
+        chipSub: miss
+          ? `MRG paid the cleaner${rate ? ` $${fmt(rate)}` : ""}`
+          : noFeeHost
+            ? `Owner got no cleaning fee · still a turnover${rate ? ` ($${fmt(rate)})` : ""}`
+            : "",
+        ck: checked.has(code),
+      };
+    });
+    const toggle = (code: string) => {
+      const next = new Set(checked);
+      if (next.has(code)) next.delete(code);
+      else next.add(code);
+      void saveCheck({ checked_codes: [...next] });
+    };
+    const copy = (key: string, code: string) => {
+      void navigator.clipboard?.writeText(code).catch(() => undefined);
+      setCopied(key);
+      window.setTimeout(() => setCopied((c) => (c === key ? "" : c)), 1500);
+    };
+    const nCk = rows.filter((r) => r.ck).length;
+    const sum = (f: (x: (typeof sts)[number]) => number) => sts.reduce((a, x) => a + f(x), 0);
+    const tot = {
+      acc: m(sum((x) => x.accommodation_cents ?? 0)),
+      hf: "−" + m(sum((x) => x.host_fees_cents ?? 0)),
+      cf: m(sum((x) => x.cleaning_cents ?? 0)),
+      pay: m(sum((x) => x.airbnb_payout_cents ?? x.net_cents)),
+      cnt: m(REVc),
+      fee: ess ? `${m(Math.round((essPreview?.total ?? 0) * 100))} flat` : m(feesC),
+    };
+    const charged = rows.filter((r) => r.chipCls === "bt-gc").length;
+    const missN = rows.filter((r) => r.flag).length;
+    const Cp = ({ k, code }: { k: string; code: string }) => (
+      <>
+        <button type="button" className="bt-cp" aria-label={`Copy ${code}`} onClick={() => copy(k, code)}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+        </button>
+        {copied === k ? <span className="bt-cpd">Copied</span> : null}
+      </>
+    );
+    return (
+      <section className="bt-card bt-stays" aria-labelledby="bt-st-h">
+        <div className="bt-shd">
+          <div>
+            <h2 id="bt-st-h">Stays · {mName} {mY}</h2>
+            <p>{rows.length ? `${rows.length} stay${rows.length > 1 ? "s" : ""} in date order. Tick each one once it matches Airbnb.` : "Nothing to check this month."}</p>
+          </div>
+          {rows.length && ready ? <span className="bt-help" style={{ margin: 0 }}>{nCk} of {rows.length} checked against Airbnb</span> : null}
+        </div>
+        {mLoad === "loading" ? (
+          <div style={{ padding: "0 24px 20px" }}>
+            <span className="bt-sk" />
+            <span className="bt-sk" />
+            <span className="bt-sk bt-w7" />
+          </div>
+        ) : mLoad === "error" ? (
+          <div className="bt-empty"><b>Stays didn’t load</b>Use Retry above.</div>
+        ) : !rows.length ? (
+          <div className="bt-empty"><b>No stays in {mName}</b>Nothing was booked this month, so there are no stays to check.</div>
+        ) : (
+          <>
+            <div className="bt-tw">
+              <table className="bt-t">
+                <thead>
+                  <tr>
+                    <th className="bt-l bt-ckc"><span className="bt-sr">Checked</span>✓</th>
+                    <th className="bt-l">Dates</th>
+                    <th className="bt-l">Code</th>
+                    <th className="bt-l">Channel</th>
+                    <th>Accommodation</th>
+                    <th>Host fee</th>
+                    <th>Cleaning fee</th>
+                    <th>Payout</th>
+                    <th>Counts toward fee</th>
+                    <th>MRG fee</th>
+                    <th className="bt-l">Cleaning</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.key} className={r.flag ? "bt-flag" : undefined}>
+                      <td className="bt-l bt-ckc">
+                        <input type="checkbox" className="bt-ck" aria-label={`Checked against Airbnb: ${r.code}`} checked={r.ck} onChange={() => toggle(r.code)} />
+                      </td>
+                      <td className="bt-l"><b>{r.dates}</b><small>{r.nights}</small></td>
+                      <td className="bt-l"><span className="bt-code">{r.code}<Cp k={r.key} code={r.code} /></span></td>
+                      <td className="bt-l"><span className="bt-chn">{r.ch}</span></td>
+                      <td>{r.acc}</td>
+                      <td>{r.hf}</td>
+                      <td>{r.cf}</td>
+                      <td>{r.pay}</td>
+                      <td><b>{r.cnt}</b></td>
+                      <td><b>{r.fee}</b></td>
+                      <td className="bt-l">
+                        <span className={`bt-chip ${r.chipCls}`}>{r.chip}</span>
+                        {r.chipSub ? <small style={{ color: "#991b1b" }}>{r.chipSub}</small> : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td className="bt-l bt-ckc" />
+                    <td className="bt-l" colSpan={3}>Totals · {rows.length} stays</td>
+                    <td>{tot.acc}</td>
+                    <td>{tot.hf}</td>
+                    <td>{tot.cf}</td>
+                    <td>{tot.pay}</td>
+                    <td>{tot.cnt}</td>
+                    <td>{tot.fee}</td>
+                    <td className="bt-l">{cmode === "mrg" ? `${charged} charged · ${missN} missed` : cmode === "host" ? `${rows.length} turnovers` : ""}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <div className="bt-cards">
+              {rows.map((r) => (
+                <div key={r.key} className={`bt-sc ${r.flag ? "bt-flag" : ""}`}>
+                  <div className="bt-top">
+                    <span className={`bt-chip ${r.chipCls}`}>{r.chip}</span>
+                    <span className="bt-chn">{r.ch}</span>
+                  </div>
+                  {r.chipSub ? <p className="bt-mpaid">{r.chipSub}</p> : null}
+                  <div className="bt-who">
+                    <div>
+                      <b>{r.dates}</b>
+                      <small style={{ display: "block", color: "#64748b", fontSize: 12.5 }}>{r.nights}</small>
+                    </div>
+                  </div>
+                  <div className="bt-code" style={{ marginTop: 6, fontSize: 13 }}>{r.code}<Cp k={r.key + "m"} code={r.code} /></div>
+                  <dl>
+                    <dt>Accommodation</dt><dd>{r.acc}</dd>
+                    <dt>Host fee</dt><dd>{r.hf}</dd>
+                    <dt>Cleaning fee</dt><dd>{r.cf}</dd>
+                    <dt>Payout</dt><dd>{r.pay}</dd>
+                    <dt>Counts toward fee</dt><dd className="bt-kk">{r.cnt}</dd>
+                    <dt>MRG fee</dt><dd className="bt-kk">{r.fee}</dd>
+                  </dl>
+                  <label className="bt-ckl">
+                    <input type="checkbox" className="bt-ck" checked={r.ck} onChange={() => toggle(r.code)} />
+                    Matches Airbnb
+                  </label>
+                </div>
+              ))}
+              <div className="bt-stot">
+                <dl>
+                  <dt>Stays</dt><dd>{rows.length}</dd>
+                  <dt>Accommodation</dt><dd>{tot.acc}</dd>
+                  <dt>Host fee</dt><dd>{tot.hf}</dd>
+                  <dt>Cleaning fee</dt><dd>{tot.cf}</dd>
+                  <dt>Payout</dt><dd>{tot.pay}</dd>
+                  <dt>Counts toward fee</dt><dd>{tot.cnt}</dd>
+                  <dt>MRG fee</dt><dd>{tot.fee}</dd>
+                </dl>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+    );
+  };
 
   return (
     <div className={`btx${phone ? " ph" : ""}`}>
@@ -1795,123 +2088,193 @@ export function BillingCard({
           </div>
 
           <div className="bt-right">
-            {/* This month */}
+            {/* Billing month */}
             <div className="bt-sec">
-              <div className="bt-mo">
-                <h3>
-                  {MLONG[now.getMonth()]} {now.getFullYear()}
-                </h3>
-                {ess ? (
-                  <span className="bt-live">Billed in advance</span>
-                ) : linked ? (
-                  <span className="bt-live">
-                    <i className="bt-dot" />
+              <div className="bt-mp" role="group" aria-label="Billing month">
+                <button
+                  type="button"
+                  className="bt-ib"
+                  aria-label="Previous month"
+                  disabled={monthKeys.indexOf(mk) <= 0}
+                  onClick={() => setMk(monthKeys[monthKeys.indexOf(mk) - 1])}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+                </button>
+                <label htmlFor="bt-msel" className="bt-sr">Month</label>
+                <select id="bt-msel" className="bt-msel" value={mk} onChange={(e) => setMk(e.target.value)}>
+                  {monthKeys.map((k) => (
+                    <option key={k} value={k}>
+                      {MLONG[Number(k.slice(5, 7)) - 1]} {k.slice(0, 4)}
+                      {k === ym ? " · this month" : ""}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="bt-ib"
+                  aria-label="Next month"
+                  disabled={monthKeys.indexOf(mk) >= monthKeys.length - 1}
+                  onClick={() => setMk(monthKeys[monthKeys.indexOf(mk) + 1])}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                </button>
+              </div>
+              <div style={{ marginTop: 10 }}>
+                <span className={`bt-st ${isCur ? "bt-prev" : "bt-closed"}`}>{isCur ? "Preview · so far" : "Month ended"}</span>
+              </div>
+              {linked ? (
+                <div className="bt-sync">
+                  <span>
                     {stmt?.last_synced_at
                       ? `Synced ${new Date(stmt.last_synced_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
                       : "Live from Hospitable"}
-                    <button
-                      type="button"
-                      className="bt-btn bt-q"
-                      style={{ height: 32, padding: "0 6px" }}
-                      disabled={pulling}
-                      onClick={() => void refreshNow()}
-                    >
-                      {pulling ? "Refreshing…" : "Refresh"}
-                    </button>
                   </span>
-                ) : null}
-              </div>
-              <p className="bt-k" style={{ margin: "8px 0 0" }}>
-                This month · preview
-              </p>
-              {ess ? (
-                essPreview ? (
-                  <>
-                    <ul className="bt-bl">
-                      {essPreview.lines.map((l) => (
-                        <li key={l.label}>
-                          <span>
-                            {l.label}
-                            <small>{l.sub}</small>
-                          </span>
-                          <b>{l.val}</b>
-                        </li>
-                      ))}
-                      <li className="bt-tot">
-                        <span>Total to bill</span>
-                        <b>${fmt2(essPreview.total)}</b>
+                  <span aria-hidden="true">·</span>
+                  <button type="button" disabled={pulling} onClick={() => void refreshNow()}>
+                    {pulling ? "Refreshing…" : "Refresh"}
+                  </button>
+                </div>
+              ) : null}
+              {!linked && !ess ? (
+                <p className="bt-help">Link Hospitable to see this month’s revenue and fees.</p>
+              ) : linked && mLoad === "loading" ? (
+                <div aria-busy="true" aria-label="Loading this month">
+                  <span className="bt-sk bt-skb" />
+                  <span className="bt-sk bt-w4" />
+                  <span className="bt-sk" />
+                  <span className="bt-sk bt-w7" />
+                  <span className="bt-sk" />
+                  <p className="bt-prog">Loading {mName} {mY} from Hospitable…</p>
+                </div>
+              ) : linked && mLoad === "error" ? (
+                <div className="bt-errb" role="alert">
+                  <div>
+                    <b>Couldn’t load {mName} {mY}.</b>
+                    {stmtErr || "Hospitable didn’t respond."} Nothing has changed on this month.
+                    <br />
+                    <button type="button" className="bt-btn bt-pri" style={{ marginTop: 10 }} onClick={() => setMTry((n) => n + 1)}>
+                      Retry
+                    </button>
+                  </div>
+                </div>
+              ) : ess && essPreview ? (
+                <>
+                  {preview ? (
+                    <div className="bt-big">
+                      <b>${fmt2(preview.REV)}</b>
+                      <span>Net Booking Revenue · {isCur ? `${mName} so far` : mName}</span>
+                    </div>
+                  ) : null}
+                  <ul className="bt-bl">
+                    <li className="bt-grp">MRG fees</li>
+                    {essPreview.lines.filter((l) => !l.label.startsWith("HST")).map((l) => (
+                      <li key={l.label}>
+                        <span>{l.label}<small>{l.sub}</small></span>
+                        <b>{l.val}</b>
                       </li>
-                    </ul>
-                    <p className="bt-help">Billed in advance on the 1st.</p>
-                  </>
-                ) : null
-              ) : !linked ? (
-                <p className="bt-help">
-                  Link Hospitable to see this month’s revenue and fees.
-                </p>
-              ) : stmtErr ? (
-                <p className="bt-help">{stmtErr}</p>
-              ) : !preview ? (
-                <p className="bt-help">Loading this month…</p>
-              ) : (
+                    ))}
+                    <li className="bt-grp">Cleaning</li>
+                    <li className="bt-info">
+                      <span>Owner handles cleaning<small>Nothing to bill</small></span>
+                      <b>$0.00</b>
+                    </li>
+                    <li className="bt-grp">Tax and collection</li>
+                    {essPreview.lines.filter((l) => l.label.startsWith("HST")).map((l) => (
+                      <li key={l.label}>
+                        <span>{l.label}<small>{l.sub}</small></span>
+                        <b>{l.val}</b>
+                      </li>
+                    ))}
+                    <li className="bt-tot">
+                      <span>Invoice for {mName}</span>
+                      <b>${fmt2(essPreview.total)}</b>
+                    </li>
+                  </ul>
+                  <p className="bt-help">Billed in advance on the 1st.</p>
+                </>
+              ) : !preview ? null : (
                 <>
                   <div className="bt-big">
-                    <b>${fmt(preview.REV)}</b>
+                    <b>${fmt2(preview.REV)}</b>
                     <span>
-                      {t.fb === "nightly_minus_host_fee"
-                        ? "Net Booking Revenue so far"
-                        : "Nightly revenue so far"}
+                      {t.fb === "nightly_minus_host_fee" ? "Net Booking Revenue" : "Nightly revenue"} · {isCur ? `${mName} so far` : mName}
                     </span>
                   </div>
-                  {growth && preview.B != null ? (
+                  {growth && preview.B != null && (stmt?.stays?.length ?? 0) > 0 ? (
                     <>
-                      <div
-                        className="bt-bar"
-                        role="img"
-                        aria-label={`Revenue is ${Math.round(preview.pct)}% of the benchmark`}
-                      >
+                      <div className="bt-bar" role="img" aria-label={`Revenue is ${Math.round(preview.pct)}% of the benchmark`}>
                         <i style={{ width: `${preview.barA}%` }} />
-                        <i
-                          className="bt-g"
-                          style={{ width: `${preview.barB}%` }}
-                        />
+                        <i className="bt-g" style={{ width: `${preview.barB}%` }} />
                       </div>
                       <div className="bt-barl">
                         <span>{Math.round(preview.pct)}% of benchmark</span>
-                        <span>
-                          Benchmark ${fmt(preview.B)}
-                          {preview.dB > 0
-                            ? ` (${preview.dB} nights blocked)`
-                            : ""}
-                        </span>
+                        <span>Benchmark ${fmt(preview.B)}</span>
                       </div>
+                      {preview.dB > 0 ? (
+                        <p className="bt-help" style={{ marginTop: 4 }}>
+                          {preview.dB} nights blocked lowered the benchmark from ${fmt(t.grid[String(mY)]?.bm[mI] ?? 0)} to ${fmt(preview.B)}.
+                        </p>
+                      ) : null}
                     </>
                   ) : null}
                   <ul className="bt-bl">
+                    <li className="bt-grp">MRG fees</li>
                     {preview.lines.map((l) => (
                       <li key={l.label}>
-                        <span>
-                          {l.label}
-                          <small>{l.sub}</small>
-                        </span>
+                        <span>{l.label}<small>{l.sub}</small></span>
+                        <b>{l.val}</b>
+                      </li>
+                    ))}
+                    <li className="bt-grp">Cleaning</li>
+                    {preview.cleanLines.map((l, i) => (
+                      <li key={l.label + i} className={l.cls || undefined}>
+                        <span>{l.label}<small>{l.sub}</small></span>
+                        <b>{l.val}</b>
+                      </li>
+                    ))}
+                    {preview.hasMiss ? (
+                      <li className="bt-btog">
+                        <label id="bt-bto">Bill to owner on this invoice</label>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={preview.billMiss}
+                          aria-labelledby="bt-bto"
+                          className={`bt-sw ${preview.billMiss ? "bt-on" : ""}`}
+                          disabled={!rate}
+                          onClick={() => void saveCheck({ bill_missed_cleaning: !preview.billMiss })}
+                        >
+                          <i />
+                        </button>
+                      </li>
+                    ) : null}
+                    {preview.hasMiss && !rate ? (
+                      <li className="bt-info" style={{ borderTop: 0, paddingTop: 0 }}>
+                        <span><small>Set the Rate per turnover to bill missed cleans.</small></span>
+                      </li>
+                    ) : null}
+                    <li className="bt-grp">Tax and collection</li>
+                    {preview.taxLines.map((l) => (
+                      <li key={l.label}>
+                        <span>{l.label}<small>{l.sub}</small></span>
                         <b>{l.val}</b>
                       </li>
                     ))}
                     <li className="bt-tot">
                       <span>
-                        {auto
-                          ? preview.bal >= 0
-                            ? "Balance to bill"
-                            : "Credit to owner"
-                          : `Invoice for ${MLONG[now.getMonth()]}`}
+                        {auto ? (preview.bal >= 0 ? `Balance owed for ${mName}` : `Credit for ${mName}`) : `Invoice for ${mName}`}
                       </span>
                       <b>${fmt2(Math.abs(preview.bal))}</b>
                     </li>
                   </ul>
                   <p className="bt-help">
-                    {auto
-                      ? "Preview only. Final amounts are set at month end."
-                      : "Preview only. The invoice goes out at month end, due in 7 days."}
+                    {!(stmt?.stays?.length ?? 0)
+                      ? "No stays, so there’s nothing to bill this month."
+                      : isCur
+                        ? "Preview only. Final amounts are set at month end."
+                        : auto
+                          ? "Check the stays below against Airbnb before you bill."
+                          : "One invoice, due in 7 days. Check the stays below against Airbnb first."}
                   </p>
                 </>
               )}
@@ -1986,6 +2349,7 @@ export function BillingCard({
           </div>
         </div>
       </section>
+      {linked ? staysCard() : null}
     </div>
   );
 }

@@ -72,8 +72,19 @@ export type MonthStatement = {
     host_fees_cents?: number;
     airbnb_payout_cents?: number;
     cleaning_cents?: number;
+    cleaning_missed?: boolean;
     platform_id?: string;
+    platform?: string;
+    check_in?: string | null;
+    check_out?: string | null;
+    nights?: number;
   }[];
+  cleaning_mode?: "mrg" | "host" | "owner";
+  cleaning_rate_cents?: number;
+  cleaning_missed_count?: number;
+  cleaning_missed_cents?: number;
+  bill_missed_cleaning?: boolean;
+  checked_codes?: string[];
   expenses: {
     id: string;
     label: string;

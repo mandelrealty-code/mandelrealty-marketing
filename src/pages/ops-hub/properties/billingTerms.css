@@ -137,3 +137,75 @@
 .btx.ph .bt-cn{margin:12px 16px 0}
 .btx.ph .bt-pbl{font-size:10.5px}
 @media (max-width:760px){.btx .bt-cn{margin:12px 16px 0}.btx .bt-pbl{font-size:10.5px}}
+
+/* Billing month + Stays (Billing terms card.html, month boards) */
+.btx .bt-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.btx .bt-mp{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.btx .bt-ib{width:44px;height:44px;border:1px solid #e6e6e3;border-radius:12px;background:#fff;display:grid;place-items:center;cursor:pointer;color:#18181b;flex:none}
+.btx .bt-ib:disabled{color:#a1a1aa;cursor:default}
+.btx .bt-msel{height:44px;border:1px solid #e6e6e3;border-radius:12px;padding:0 12px;font:700 15px inherit;font-family:inherit;color:#18181b;background:#fff;min-width:0;flex:1 1 150px}
+.btx .bt-st{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.btx .bt-st.bt-closed{background:#f4f4f5;color:#3f3f46}
+.btx .bt-st.bt-prev{background:#fff;color:#3f3f46;box-shadow:inset 0 0 0 1px #e6e6e3}
+.btx .bt-sync{display:flex;align-items:center;gap:6px;font-size:12px;color:#64748b;margin-top:8px}
+.btx .bt-sync button{border:0;background:none;font:700 12px inherit;font-family:inherit;color:#18181b;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:32px;padding:0 4px}
+.btx .bt-bl li.bt-miss{background:#fef2f2;border-top:1px solid #fecaca;margin:6px -10px 0;padding:10px;border-radius:10px}
+.btx .bt-bl li.bt-miss span{color:#991b1b}
+.btx .bt-bl li.bt-miss small{color:#b91c1c}
+.btx .bt-bl li.bt-info b{color:#64748b;font-weight:600}
+.btx .bt-bl .bt-grp{display:block;margin:14px 0 2px;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#64748b;border:0;padding:0}
+.btx .bt-bl li.bt-btog{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 0;padding:4px 0;border-top:0}
+.btx .bt-btog label{font-size:13px;font-weight:600;color:#3f3f46}
+.btx .bt-btog .bt-sw{margin:0}
+.btx .bt-sw:disabled{cursor:default;opacity:.5}
+.btx .bt-stays{margin-top:20px}
+.btx .bt-shd{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;padding:20px 24px 14px}
+.btx .bt-shd h2{margin:0;font-size:18px;font-weight:700}
+.btx .bt-shd p{margin:4px 0 0;color:#64748b;font-size:13px}
+.btx .bt-tw{overflow-x:auto;border-top:1px solid #e6e6e3}
+.btx table.bt-t{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.btx .bt-t th{text-align:right;font-size:11.5px;font-weight:700;color:#64748b;padding:10px 12px;border-bottom:1px solid #e6e6e3;white-space:nowrap;background:#fafafa}
+.btx .bt-t th.bt-l,.btx .bt-t td.bt-l{text-align:left}
+.btx .bt-t td{text-align:right;padding:12px;border-bottom:1px solid #f0f0ee;vertical-align:top;white-space:nowrap;color:#18181b}
+.btx .bt-t td small{display:block;color:#64748b;font-size:11.5px;font-weight:500}
+.btx .bt-t tr.bt-flag td{background:#fef2f2}
+.btx .bt-t tfoot td{font-weight:700;border-top:1px solid #18181b;border-bottom:0;background:#fff}
+.btx .bt-code{display:inline-flex;align-items:center;gap:4px;font-weight:600}
+.btx .bt-cp{width:32px;height:32px;border:1px solid #e6e6e3;border-radius:8px;background:#fff;display:inline-grid;place-items:center;cursor:pointer;color:#3f3f46;vertical-align:middle}
+.btx .bt-cpd{font-size:11px;font-weight:700;color:#166534}
+.btx .bt-chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.btx .bt-chip.bt-gc{background:#f0fdf4;color:#166534;box-shadow:inset 0 0 0 1px #bbf7d0}
+.btx .bt-chip.bt-r{background:#fef2f2;color:#991b1b;box-shadow:inset 0 0 0 1px #fecaca}
+.btx .bt-chip.bt-n{background:#f4f4f5;color:#3f3f46}
+.btx .bt-ck{width:20px;height:20px;accent-color:#18181b;margin:0;cursor:pointer}
+.btx .bt-ckc{width:44px}
+.btx .bt-chn{display:inline-flex;height:22px;padding:0 8px;border-radius:6px;background:#f4f4f5;font-size:11.5px;font-weight:700;color:#3f3f46;align-items:center}
+.btx .bt-cards{display:none}
+.btx .bt-empty{padding:40px 24px;text-align:center;color:#64748b}
+.btx .bt-empty b{display:block;color:#18181b;font-size:16px;margin-bottom:4px}
+.btx .bt-sk{display:block;height:14px;border-radius:6px;background:#f0f0ee;margin:10px 0}
+.btx .bt-sk.bt-skb{height:34px;width:55%}
+.btx .bt-sk.bt-w7{width:70%}
+.btx .bt-sk.bt-w4{width:40%}
+.btx .bt-errb{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:12px;background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d;font-size:13.5px;margin-top:16px}
+.btx .bt-errb b{display:block;color:#7f1d1d;font-size:14px}
+.btx .bt-prog{font-size:12px;color:#64748b;margin-top:8px}
+.btx .bt-sc{border:1px solid #e6e6e3;border-radius:16px;padding:12px 14px}
+.btx .bt-sc.bt-flag{border-color:#fecaca;background:#fffafa}
+.btx .bt-sc .bt-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.btx .bt-sc .bt-who{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.btx .bt-sc .bt-who b{font-size:14.5px}
+.btx .bt-sc dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:10px 0 0;font-size:13px;font-variant-numeric:tabular-nums}
+.btx .bt-sc dt{color:#64748b}
+.btx .bt-sc dd{margin:0;text-align:right;font-weight:600}
+.btx .bt-sc dd.bt-kk{font-weight:700}
+.btx .bt-sc .bt-mpaid{margin:6px 0 0;font-size:12px;color:#991b1b;font-weight:600}
+.btx .bt-sc .bt-ckl{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;font-weight:600;color:#3f3f46;border-top:1px solid #f0f0ee;margin-top:10px}
+.btx .bt-stot{border:1px solid #18181b;border-radius:16px;padding:12px 14px}
+.btx .bt-stot dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:0;font-size:13px;font-variant-numeric:tabular-nums}
+.btx .bt-stot dt{color:#3f3f46}
+.btx .bt-stot dd{margin:0;text-align:right;font-weight:700}
+.btx.ph .bt-tw{display:none}
+.btx.ph .bt-cards{display:flex;flex-direction:column;gap:10px;padding:0 16px 16px}
+.btx.ph .bt-shd{padding:18px 16px 12px}
+@media (max-width:760px){.btx .bt-tw{display:none}.btx .bt-cards{display:flex;flex-direction:column;gap:10px;padding:0 16px 16px}.btx .bt-shd{padding:18px 16px 12px}}
