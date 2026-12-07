@@ -451,7 +451,7 @@ export function BillingCard({
   }, [property.id, linked, mk, mTry]);
 
   /** Save the month review (Bill to owner switch, stays ticked against Airbnb). */
-  const saveCheck = async (patch: { bill_missed_cleaning?: boolean; checked_codes?: string[] }) => {
+  const saveCheck = async (patch: { checked_codes?: string[] }) => {
     const prev = stmt;
     if (stmt) setStmt({ ...stmt, ...patch });
     try {
@@ -569,9 +569,7 @@ export function BillingCard({
     const charged = sts.filter((x) => (x.cleaning_cents ?? 0) > 0);
     const chargedSum = charged.reduce((a, x) => a + (x.cleaning_cents ?? 0), 0) / 100;
     const missed = cmode === "mrg" ? sts.filter((x) => !((x.cleaning_cents ?? 0) > 0)) : [];
-    const billMiss = Boolean(stmt.bill_missed_cleaning);
-    const missBill = billMiss ? rate * missed.length : 0;
-    const clean = (cmode === "host" ? rate * TURNS : 0) + missBill;
+    const clean = cmode === "host" ? rate * TURNS : 0;
     const cleanLines: { label: string; sub: string; val: string; cls?: string }[] = [];
     if (cmode === "owner")
       cleanLines.push({ cls: "bt-info", label: "Owner handles cleaning", sub: "Nothing to bill", val: "$0.00" });
@@ -582,27 +580,28 @@ export function BillingCard({
         sub: `${charged.length} of ${sts.length} stay${sts.length === 1 ? "" : "s"}`,
         val: "$" + fmt2(chargedSum),
       });
-      if (cmode === "host")
+      if (cmode === "host") {
         cleanLines.push({
           label: "Cleaning to bill",
-          sub: `${TURNS} turnover${TURNS === 1 ? "" : "s"} × $${fmt(rate)}`,
+          sub: `${TURNS} turnover${TURNS === 1 ? "" : "s"} × $${fmt(rate)} · only stays where the guest paid the fee`,
           val: "$" + fmt2(rate * TURNS),
         });
+        const noFee = sts.length - charged.length;
+        if (noFee > 0)
+          cleanLines.push({
+            cls: "bt-miss",
+            label: "No cleaning fee charged to guest",
+            sub: `${noFee} stay${noFee === 1 ? "" : "s"} · MRG covers ${rate ? "$" + fmt(rate * noFee) : "these cleans"}`,
+            val: "Not billed",
+          });
+      }
       if (missed.length) {
         cleanLines.push({
           cls: "bt-miss",
-          label: "Missed cleaning fees",
-          sub: `${missed.length} stay${missed.length === 1 ? "" : "s"} · MRG paid ${rate ? "$" + fmt(rate * missed.length) : "the cleaner"}`,
-          val: billMiss ? "Billed" : "Not billed",
+          label: "No cleaning fee charged to guest",
+          sub: `${missed.length} stay${missed.length === 1 ? "" : "s"} · MRG covers ${rate ? "$" + fmt(rate * missed.length) : "these cleans"}`,
+          val: "Not billed",
         });
-        if (billMiss)
-          missed.forEach((x) =>
-            cleanLines.push({
-              label: "Cleaning not charged to guest",
-              sub: stayRange(x.check_in, x.check_out),
-              val: "$" + fmt2(rate),
-            }),
-          );
       }
     }
     // Same HST rules as the month statement: cohost = HST % of the booking base, in the payout; invoice = HST % of MRG's fees.
@@ -656,8 +655,6 @@ export function BillingCard({
       lines,
       cleanLines,
       taxLines,
-      hasMiss: missed.length > 0,
-      billMiss,
       fees: base + gfee,
       bal,
       over,
@@ -963,7 +960,7 @@ export function BillingCard({
         chipSub: miss
           ? `MRG paid the cleaner${rate ? ` $${fmt(rate)}` : ""}`
           : noFeeHost
-            ? `Owner got no cleaning fee · still a turnover${rate ? ` ($${fmt(rate)})` : ""}`
+            ? `Not billed · MRG covers this clean${rate ? ` ($${fmt(rate)})` : ""}`
             : "",
         ck: checked.has(code),
       };
@@ -1069,7 +1066,7 @@ export function BillingCard({
                     <td>{tot.pay}</td>
                     <td>{tot.cnt}</td>
                     <td>{tot.fee}</td>
-                    <td className="bt-l">{cmode === "mrg" ? `${charged} charged · ${missN} missed` : cmode === "host" ? `${rows.length} turnovers` : ""}</td>
+                    <td className="bt-l">{cmode === "mrg" ? `${charged} charged · ${missN} missed` : cmode === "host" ? `${charged} billed · ${rows.length - charged} not charged` : ""}</td>
                   </tr>
                 </tfoot>
               </table>
@@ -2232,27 +2229,6 @@ export function BillingCard({
                         <b>{l.val}</b>
                       </li>
                     ))}
-                    {preview.hasMiss ? (
-                      <li className="bt-btog">
-                        <label id="bt-bto">Bill to owner on this invoice</label>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={preview.billMiss}
-                          aria-labelledby="bt-bto"
-                          className={`bt-sw ${preview.billMiss ? "bt-on" : ""}`}
-                          disabled={!rate}
-                          onClick={() => void saveCheck({ bill_missed_cleaning: !preview.billMiss })}
-                        >
-                          <i />
-                        </button>
-                      </li>
-                    ) : null}
-                    {preview.hasMiss && !rate ? (
-                      <li className="bt-info" style={{ borderTop: 0, paddingTop: 0 }}>
-                        <span><small>Set the Rate per turnover to bill missed cleans.</small></span>
-                      </li>
-                    ) : null}
                     <li className="bt-grp">Tax and collection</li>
                     {preview.taxLines.map((l) => (
                       <li key={l.label}>

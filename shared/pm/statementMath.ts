@@ -507,8 +507,8 @@ export async function buildMonthStatement(
     const mrg = split.mrg;
     const hst = split.hst;
     const cleaning = split.cleaning;
-    // Every stay is a turnover: the unit is cleaned after each one, whether or not the guest paid a cleaning fee.
-    cleaningTurnovers += 1;
+    // Only stays where the guest paid a cleaning fee are billed as turnovers. A missing guest fee is MRG's cost, never the owner's.
+    if (cleaning > 0) cleaningTurnovers += 1;
     const cleaningMissed = cleaningMode === "mrg" && cleaning <= 0;
     if (cleaningMissed) missedCount += 1;
     const net = split.net;
@@ -640,26 +640,15 @@ export async function buildMonthStatement(
       meta: `${cleaningTurnovers} turnover${cleaningTurnovers === 1 ? "" : "s"} × ${moneyLabel(cleaningRate)}`,
     });
   }
-  // MRG keeps the guest cleaning fee, but some guests weren't charged one: MRG paid those cleans.
-  // Billed to the owner only when switched on for this month on the Billing card.
+  // MRG keeps the guest cleaning fee, but some guests weren't charged one: MRG covers those cleans (never billed to the owner).
   const missedCents = cleaningRate * missedCount;
-  const missedBill = check.bill_missed_cleaning && missedCents > 0 ? missedCents : 0;
-  if (missedBill > 0) {
-    const missedStays = stays.filter((x) => x.cleaning_missed).map((x) => shortStayRange(x.check_in, x.check_out));
-    lines.push({
-      kind: "expense",
-      label: "Cleaning not charged to guest",
-      amount_cents: -missedBill,
-      meta: `${missedCount} stay${missedCount === 1 ? "" : "s"} × ${moneyLabel(cleaningRate)} · ${missedStays.join(", ")}`,
-    });
-  }
 
   const mrgCleaning = keeper === "mrg" ? cleaningTotal : 0;
   const hostCleaningTotal = keeper === "host" ? cleaningTotal : 0;
   const cohostHstTotal = hstMode === "cohost" ? hstTotal : 0;
   const mrgTake = mrgTotal + cohostHstTotal;
   const netToHost =
-    baseTotal - mrgTotal - cohostHstTotal + hostCleaningTotal - expenseTotal - cleaningBill - missedBill;
+    baseTotal - mrgTotal - cohostHstTotal + hostCleaningTotal - expenseTotal - cleaningBill;
   const netAfterInvoice =
     hstMode === "invoice" ? netToHost - hstTotal : netToHost;
 
@@ -703,7 +692,7 @@ export async function buildMonthStatement(
     benchmark_blocked_nights: blockedNights,
     growth_excess_cents: growthExcess,
     growth_fee_cents: growthFee,
-    cleaning_bill_cents: cleaningBill + missedBill,
+    cleaning_bill_cents: cleaningBill,
     cleaning_mode: cleaningMode,
     cleaning_rate_cents: cleaningRate,
     cleaning_missed_count: missedCount,

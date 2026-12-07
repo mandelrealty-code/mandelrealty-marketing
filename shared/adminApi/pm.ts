@@ -1252,8 +1252,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             propertyId,
             yearMonth,
             {
-              bill_missed_cleaning:
-                typeof body.bill_missed_cleaning === "boolean" ? body.bill_missed_cleaning : undefined,
               checked_codes: Array.isArray(body.checked_codes) ? body.checked_codes.map((c) => String(c)) : undefined,
             },
             "admin",
