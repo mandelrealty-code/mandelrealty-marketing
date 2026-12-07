@@ -153,6 +153,12 @@ export type LeadCrmUpdate = {
   contractIsBlank?: boolean | null;
   contractDesignPackage?: string | null;
   contractPaymentMethod?: string | null;
+  contractOwnerPayment?: string | null;
+  contractStartDate?: string | null;
+  contractPropertySize?: string | null;
+  contractExtraRooms?: number | null;
+  contractFurnitureCostCents?: number | null;
+  contractFloorPlan?: boolean | null;
 };
 
 export type LeadProfileUpdate = {
@@ -510,6 +516,14 @@ export async function updateLeadCrm(
   if (patch.contractPaymentMethod !== undefined) {
     update.contract_payment_method = patch.contractPaymentMethod || null;
   }
+  if (patch.contractOwnerPayment !== undefined) update.contract_owner_payment = patch.contractOwnerPayment || null;
+  if (patch.contractStartDate !== undefined) update.contract_start_date = patch.contractStartDate || null;
+  if (patch.contractPropertySize !== undefined) update.contract_property_size = patch.contractPropertySize || null;
+  if (patch.contractExtraRooms !== undefined) update.contract_extra_rooms = patch.contractExtraRooms;
+  if (patch.contractFurnitureCostCents !== undefined) {
+    update.contract_furniture_cost_cents = patch.contractFurnitureCostCents;
+  }
+  if (patch.contractFloorPlan !== undefined) update.contract_floor_plan = patch.contractFloorPlan;
 
   if (Object.keys(update).length === 0) return null;
 

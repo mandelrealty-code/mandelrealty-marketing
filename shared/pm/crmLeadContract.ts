@@ -53,6 +53,13 @@ export type ContractSendDetails = {
   designPackage?: string;
   /** furniture: credit_card | pad */
   paymentMethod?: string;
+  /** How the owner pays MRG: auto_deduction | invoice */
+  ownerPayment?: "auto_deduction" | "invoice";
+  /** Agreement start (YYYY-MM-DD); omitted = the signing date. */
+  startDate?: string;
+  extraRooms?: number;
+  furnitureCostCents?: number;
+  floorPlan?: boolean;
 };
 
 export type ContractStampKind = "standard" | "growth" | "essentials" | "furniture";
@@ -364,6 +371,12 @@ export async function stampContractDetails(
           "3br": 502,
           "4br": 480,
           "5br": 458,
+          // CRM send form sends 1–5 (Studio/1 bed … 5+ bed).
+          "1": 547,
+          "2": 525,
+          "3": 502,
+          "4": 480,
+          "5": 458,
         };
         const key = String(details.propertySize).toLowerCase();
         drawText(page4, 60, sizeY[key] || 547, "x", 11);
@@ -568,6 +581,12 @@ export async function sendCrmLeadContract(input: {
     contractIsBlank: blank,
     contractDesignPackage: details.designPackage || null,
     contractPaymentMethod: details.paymentMethod || null,
+    contractOwnerPayment: blank ? null : details.ownerPayment || null,
+    contractStartDate: blank ? null : details.startDate || null,
+    contractPropertySize: blank ? null : details.propertySize || null,
+    contractExtraRooms: blank ? null : details.extraRooms ?? null,
+    contractFurnitureCostCents: blank ? null : details.furnitureCostCents ?? null,
+    contractFloorPlan: blank ? null : details.floorPlan ?? null,
   });
   if (!updated) {
     throw Object.assign(

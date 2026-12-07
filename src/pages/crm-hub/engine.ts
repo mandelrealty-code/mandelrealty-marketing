@@ -169,6 +169,14 @@ export const CRM_EXTRA_CSS = `
 .cf .sent b{display:block;font-size:17px;color:var(--ink)}
 .cf .sent span{font-size:13px;color:var(--muted)}
 .cf .req{font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
+.cf .chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:13.5px;font-weight:600;color:var(--ink2);cursor:pointer}
+.cf .chk input{width:18px;height:18px;accent-color:var(--primary);margin:0}
+.cf .lpx{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;font-size:13px;font-weight:600;color:var(--ink)}
+.cf .lpx small{font-weight:500;color:var(--muted);font-size:12px}
+.cf .stp{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden;height:44px;flex:none}
+.cf .stp button{width:44px;height:44px;border:0;background:#fff;font:600 18px/1 inherit;color:var(--ink);cursor:pointer}
+.cf .stp button:disabled{color:#a1a1aa;cursor:default}
+.cf .stp output{min-width:40px;text-align:center;font-weight:700;font-size:15px;border-left:1px solid var(--line);border-right:1px solid var(--line);line-height:42px}
 .cf .btn.ghost{background:none;color:var(--ink2);border:1px solid var(--line);margin-top:8px}
 .ss.a{color:var(--amberink);font-weight:600}.ss.g{color:var(--greenink);font-weight:600}
 .ss .dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
@@ -679,6 +687,13 @@ const S = {
   contractBenchmarks: {},
   contractDesignPackage: '',
   contractPaymentMethod: '',
+  contractOwnerPayment: '',
+  contractStartSame: true,
+  contractStartDate: '',
+  contractSize: '',
+  contractExtra: 0,
+  contractFurnCost: '',
+  contractFloorPlan: false,
   sections: {
     book: false,
     profile: false,
@@ -1304,6 +1319,13 @@ function resetContractForm() {
   S.contractBenchmarks = {};
   S.contractDesignPackage = '';
   S.contractPaymentMethod = '';
+  S.contractOwnerPayment = '';
+  S.contractStartSame = true;
+  S.contractStartDate = '';
+  S.contractSize = '';
+  S.contractExtra = 0;
+  S.contractFurnCost = '';
+  S.contractFloorPlan = false;
   S.selectedTemplate = null;
   S.selectedTemplateId = '';
   S.contractTemplatesLoading = false;
@@ -1352,7 +1374,82 @@ function contractBmTotal() {
 function fmtMoney(n) {
   return '$' + Number(n || 0).toLocaleString('en-CA', { maximumFractionDigits: 0 });
 }
+const LP_SIZES = [['1', 'Studio/1 bed', 349], ['2', '2 bed', 399], ['3', '3 bed', 499], ['4', '4 bed', 549], ['5', '5+ bed or over 3,000 sq ft', 799]];
+function fmtCents2(n) {
+  return '$' + Number(n || 0).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+/** Launch Package: size + $20 per extra furnished room, 30% off on a 24-month term. */
+function contractLaunchCalc() {
+  const sz = LP_SIZES.find((s) => s[0] === S.contractSize);
+  if (!sz) return null;
+  const ex = Math.max(0, Number(S.contractExtra) || 0);
+  const full = sz[2] + 20 * ex;
+  const disc = S.contractTerm === '24' ? Math.round(full * 30) / 100 : 0;
+  return { sz, ex, full, disc, total: full - disc };
+}
+function contractTermPills(dis) {
+  return `<div class="fg"><span class="fl">Agreement term<em>*</em></span><div class="pills" role="radiogroup">
+        <button type="button" class="pill ${S.contractTerm === '12' ? 'on' : ''}" data-act="toggleContractTerm" data-v="12" ${dis}>12 months</button>
+        <button type="button" class="pill ${S.contractTerm === '24' ? 'on' : ''}" data-act="toggleContractTerm" data-v="24" ${dis}>24 months<small>save 30% on launch</small></button>
+      </div></div>`;
+}
+function contractOwnerPayBlock(dis) {
+  const help = S.contractOwnerPayment === 'invoice'
+    ? 'One invoice a month, due in 7 days.'
+    : S.contractOwnerPayment === 'auto_deduction'
+      ? 'Co-host payout split: Airbnb pays MRG its share from each payout.'
+      : '';
+  return `<div class="fg"><span class="fl">How the owner pays MRG<em>*</em></span><div class="pills" role="radiogroup">
+        <button type="button" class="pill ${S.contractOwnerPayment === 'auto_deduction' ? 'on' : ''}" data-act="toggleContractOwnerPayment" data-v="auto_deduction" ${dis}>Automatic deduction</button>
+        <button type="button" class="pill ${S.contractOwnerPayment === 'invoice' ? 'on' : ''}" data-act="toggleContractOwnerPayment" data-v="invoice" ${dis}>Monthly invoice</button>
+      </div>${help ? `<p class="fm" style="margin:6px 0 0">${esc(help)}</p>` : ''}</div>`;
+}
+function contractStartBlock(dis) {
+  const same = S.contractStartSame !== false;
+  return `<div class="fg"><span class="fl">Contract start date</span>
+      <label class="chk"><input type="checkbox" ${same ? 'checked' : ''} data-act="toggleContractStartSame" ${dis}><span>Start on the signing date</span></label>
+      ${same ? '' : `<div class="bmi" style="max-width:240px;margin-top:6px"><input type="date" aria-label="Start date" value="${esc(S.contractStartDate || '')}" data-cin="start" style="padding-left:10px" ${dis}></div>`}
+      <p class="fm" style="margin:6px 0 0">${same ? 'Defaults to the signing date. Untick to pick a later start.' : 'The agreement starts on this date, not the signing date.'}</p></div>`;
+}
+function contractLaunchPkgBlock(dis) {
+  const c = contractLaunchCalc();
+  const ex = Math.max(0, Number(S.contractExtra) || 0);
+  const sizes = LP_SIZES.map(([k, l, p]) => `<button type="button" class="pill ${S.contractSize === k ? 'on' : ''}" data-act="toggleContractSize" data-v="${k}" ${dis}>${esc(l)}<small>$${p}</small></button>`).join('');
+  let box = '';
+  if (c) {
+    const lines = [[c.sz[1], fmtCents2(c.sz[2])]];
+    if (c.ex) lines.push([`${c.ex} extra furnished room${c.ex > 1 ? 's' : ''}`, fmtCents2(20 * c.ex)]);
+    if (c.disc) lines.push(['24-month term, 30% off', '−' + fmtCents2(c.disc)]);
+    box = `<dl class="sum" style="margin:10px 0 0">${lines.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}<div><dt><b>Launch Package total</b></dt><dd>${esc(fmtCents2(c.total))} + HST</dd></div></dl>`;
+  }
+  return `<div class="fg"><span class="fl">Launch Package · property size<em>*</em></span><div class="pills" role="radiogroup">${sizes}</div>
+      <div class="lpx"><span>Extra furnished rooms <small>· +$20 each</small></span><div class="stp" role="group" aria-label="Extra furnished rooms"><button type="button" aria-label="One fewer room" data-act="stepContractExtra" data-v="-1" ${ex <= 0 || dis ? 'disabled' : ''}>−</button><output>${ex}</output><button type="button" aria-label="One more room" data-act="stepContractExtra" data-v="1" ${dis}>+</button></div></div>
+      ${box}</div>`;
+}
+function contractFurnitureExtras(dis) {
+  const fc = Number(String(S.contractFurnCost || '').replace(/[^0-9.]/g, '')) || 0;
+  const base = S.contractDesignPackage === 'signature' ? 499 : S.contractDesignPackage === 'essential' ? 299 : 0;
+  const des = base ? base - (S.contractFloorPlan ? 50 : 0) : 0;
+  return `<label class="chk" style="margin:-8px 0 12px"><input type="checkbox" ${S.contractFloorPlan ? 'checked' : ''} data-act="toggleContractFloorPlan" ${dis}><span>Owner has a floor plan (−$50)</span></label>
+      ${des ? `<div class="tot" style="margin:0 0 16px"><span>Design package total</span><b>${esc(fmtCents2(des))} + HST</b></div>` : ''}
+      <div class="fg"><span class="fl">Furniture cost, if known</span><div class="bmi" style="max-width:240px"><span aria-hidden="true">$</span><input inputmode="numeric" placeholder="Not known yet" value="${esc(String(S.contractFurnCost || ''))}" data-cin="furn" ${dis}></div>
+      <p class="fm" style="margin:6px 0 0" data-furn-help>${esc(furnSplitText(fc))}</p></div>`;
+}
+function furnSplitText(fc) {
+  if (!fc) return 'MRG invests up to $5,000 + HST. The owner pays anything above it directly.';
+  return `MRG invests ${fmtMoney(Math.min(fc, 5000))} + HST. The owner pays ${fmtMoney(Math.max(0, fc - 5000))} directly.`;
+}
+function contractSoftReady() {
+  const cont = root.querySelector('.cf [data-act="submitContractForm"]');
+  if (cont) cont.disabled = !contractFormReady() || S.contractBusy;
+  const req = root.querySelector('.cf .req');
+  if (req) req.hidden = contractFormReady();
+}
 function contractFormReady() {
+  if (S.contractType === 'standard' || S.contractType === 'growth') {
+    if (!S.contractOwnerPayment || !S.contractSize || !S.contractTerm) return false;
+    if (!S.contractStartSame && !/^\d{4}-\d{2}-\d{2}$/.test(S.contractStartDate || '')) return false;
+  }
   if (S.contractType === 'standard') return Boolean(S.contractPlan && S.contractTerm && S.contractLaunch);
   if (S.contractType === 'growth') {
     return Boolean(S.contractTier && S.contractLaunch && BM_MONTHS.every((m) => Number(S.contractBenchmarks[m]) > 0));
@@ -1429,6 +1526,9 @@ function contractFormBlock(l) {
         <button type="button" class="pill ${S.contractTerm === '12' ? 'on' : ''}" data-act="toggleContractTerm" data-v="12" ${dis}>12 months</button>
         <button type="button" class="pill ${S.contractTerm === '24' ? 'on' : ''}" data-act="toggleContractTerm" data-v="24" ${dis}>24 months<small>save 30% on launch</small></button>
       </div></div>
+      ${contractOwnerPayBlock(dis)}
+      ${contractStartBlock(dis)}
+      ${contractLaunchPkgBlock(dis)}
       ${contractLaunchRadios(dis)}
       <button type="button" class="btn primary wide" data-act="submitContractForm" ${ready && !busy ? '' : 'disabled'}>Continue →</button>
       ${ready ? '' : '<p class="req">Fill in the required fields to continue.</p>'}
@@ -1453,6 +1553,10 @@ function contractFormBlock(l) {
       <div class="fg"><span class="fl">Monthly benchmarks<em>*</em></span><p class="fm" style="margin-bottom:8px">Average net revenue for each month</p>
       <div class="bm">${bm}</div>
       <div class="tot"><span>Annual benchmark total</span><b>${esc(fmtMoney(contractBmTotal()))}</b></div></div>
+      ${contractTermPills(dis)}
+      ${contractOwnerPayBlock(dis)}
+      ${contractStartBlock(dis)}
+      ${contractLaunchPkgBlock(dis)}
       ${contractLaunchRadios(dis)}
       <button type="button" class="btn primary wide" data-act="submitContractForm" ${ready && !busy ? '' : 'disabled'}>Continue →</button>
       ${ready ? '' : '<p class="req">Fill in the required fields to continue.</p>'}
@@ -1480,6 +1584,7 @@ function contractFormBlock(l) {
         <button type="button" class="pill ${S.contractDesignPackage === 'essential' ? 'on' : ''}" data-act="toggleContractDesignPackage" data-v="essential" ${dis}>Essential · $299</button>
         <button type="button" class="pill ${S.contractDesignPackage === 'signature' ? 'on' : ''}" data-act="toggleContractDesignPackage" data-v="signature" ${dis}>Signature · $499</button>
       </div></div>
+      ${contractFurnitureExtras(dis)}
       <div class="fg"><span class="fl">Payment method<em>*</em></span><div class="pills" role="radiogroup">
         <button type="button" class="pill ${S.contractPaymentMethod === 'credit_card' ? 'on' : ''}" data-act="toggleContractPaymentMethod" data-v="credit_card" ${dis}>Credit card</button>
         <button type="button" class="pill ${S.contractPaymentMethod === 'pad' ? 'on' : ''}" data-act="toggleContractPaymentMethod" data-v="pad" ${dis}>Pre-authorized debit</button>
@@ -1507,13 +1612,22 @@ function contractFormBlock(l) {
     const contractTitle = tpl && tpl.label ? tpl.label : `${typeLabel(S.contractType)} Agreement`;
     let rows;
     if (S.contractType === 'growth') {
-      rows = [['Contract', contractTitle], ['Tier', tierLabel(S.contractTier)], ['Annual benchmark', fmtMoney(contractBmTotal())], ['Launch', `Option ${S.contractLaunch || '—'}`]];
+      rows = [['Contract', contractTitle], ['Tier', tierLabel(S.contractTier)], ['Term', S.contractTerm === '24' ? '24 months' : '12 months'], ['Annual benchmark', fmtMoney(contractBmTotal())], ['Launch', `Option ${S.contractLaunch || '—'}`]];
     } else if (S.contractType === 'essentials') {
       rows = [['Contract', contractTitle], ['Plan', planLabel(S.contractPlan)], ['Term', S.contractTerm === '12' ? '12-month commitment' : 'Monthly']];
     } else if (S.contractType === 'furniture') {
-      rows = [['Contract', contractTitle], ['Design package', designPackageLabel(S.contractDesignPackage)], ['Payment', paymentMethodLabel(S.contractPaymentMethod)]];
+      const fc = Number(String(S.contractFurnCost || '').replace(/[^0-9.]/g, '')) || 0;
+      rows = [['Contract', contractTitle], ['Design package', designPackageLabel(S.contractDesignPackage) + (S.contractFloorPlan ? ' · −$50 floor plan' : '')], ['Furniture cost', fc ? `${fmtMoney(fc)} · MRG ${fmtMoney(Math.min(fc, 5000))}, owner ${fmtMoney(Math.max(0, fc - 5000))}` : 'Not known yet'], ['Payment', paymentMethodLabel(S.contractPaymentMethod)]];
     } else {
       rows = [['Contract', contractTitle], ['Plan', planLabel(S.contractPlan)], ['Term', S.contractTerm === '24' ? '24 months' : '12 months'], ['Launch', `Option ${S.contractLaunch || '—'}`]];
+    }
+    if (S.contractType === 'standard' || S.contractType === 'growth') {
+      const lc = contractLaunchCalc();
+      rows.push(
+        ['Owner pays MRG', S.contractOwnerPayment === 'invoice' ? 'Monthly invoice' : 'Automatic deduction'],
+        ['Starts', S.contractStartSame !== false ? 'On the signing date' : (S.contractStartDate ? shortDate(S.contractStartDate + 'T12:00:00') : '—')],
+        ['Launch Package', lc ? `${fmtCents2(lc.total)} + HST` : '—'],
+      );
     }
     rows.push(['Client', name], ['Property', prop], ['Sending to', email]);
     return `<div class="cf"><p class="fh">Review and send</p>
@@ -3831,6 +3945,13 @@ const ACT = {
       S.contractBenchmarks = {};
       S.contractDesignPackage = '';
       S.contractPaymentMethod = '';
+      S.contractOwnerPayment = '';
+      S.contractStartSame = true;
+      S.contractStartDate = '';
+      S.contractSize = '';
+      S.contractExtra = 0;
+      S.contractFurnCost = '';
+      S.contractFloorPlan = false;
       renderMain();
       return;
     }
@@ -3855,6 +3976,11 @@ const ACT = {
   toggleContractTier: (b) => { S.contractTier = b.dataset.v || ''; renderMain(); },
   toggleContractDesignPackage: (b) => { S.contractDesignPackage = b.dataset.v || ''; renderMain(); },
   toggleContractPaymentMethod: (b) => { S.contractPaymentMethod = b.dataset.v || ''; renderMain(); },
+  toggleContractOwnerPayment: (b) => { S.contractOwnerPayment = b.dataset.v || ''; renderMain(); },
+  toggleContractSize: (b) => { S.contractSize = b.dataset.v || ''; renderMain(); },
+  stepContractExtra: (b) => { S.contractExtra = Math.max(0, (Number(S.contractExtra) || 0) + Number(b.dataset.v || 0)); renderMain(); },
+  toggleContractStartSame: () => { S.contractStartSame = S.contractStartSame === false; renderMain(); },
+  toggleContractFloorPlan: () => { S.contractFloorPlan = !S.contractFloorPlan; renderMain(); },
   setContractBenchmark: (b) => {
     const month = String(b.dataset.month || '').toLowerCase();
     if (!month) return;
@@ -3931,6 +4057,20 @@ const ACT = {
         benchmarks: S.contractType === 'growth' ? { ...S.contractBenchmarks } : undefined,
         designPackage: S.contractDesignPackage,
         paymentMethod: S.contractPaymentMethod,
+        ...(S.contractType === 'standard' || S.contractType === 'growth'
+          ? {
+              ownerPayment: S.contractOwnerPayment || undefined,
+              startDate: S.contractStartSame !== false ? undefined : S.contractStartDate || undefined,
+              propertySize: S.contractSize || undefined,
+              extraRooms: Math.max(0, Number(S.contractExtra) || 0),
+            }
+          : {}),
+        ...(S.contractType === 'furniture'
+          ? {
+              furnitureCostCents: Number(S.contractFurnCost) > 0 ? Math.round(Number(S.contractFurnCost) * 100) : undefined,
+              floorPlan: Boolean(S.contractFloorPlan),
+            }
+          : {}),
       };
       const data = await host.sendContractWithDetails(l.id, details);
       S.contractStep = 'sending';
@@ -3944,6 +4084,12 @@ const ACT = {
         contract_benchmarks: details.benchmarks || null,
         contract_design_package: details.designPackage || '',
         contract_payment_method: details.paymentMethod || '',
+        contract_owner_payment: details.ownerPayment || null,
+        contract_start_date: details.startDate || null,
+        contract_property_size: details.propertySize || null,
+        contract_extra_rooms: details.extraRooms ?? null,
+        contract_furniture_cost_cents: details.furnitureCostCents ?? null,
+        contract_floor_plan: details.floorPlan ?? null,
       });
       if (data && data.contract) {
         const hd = callHostData();
@@ -4087,6 +4233,17 @@ function onInput(e) {
   const t = e.target;
   if (t.dataset && t.dataset.month && t.dataset.act === 'setContractBenchmark') {
     ACT.setContractBenchmark(t);
+    return;
+  }
+  if (t.dataset && t.dataset.cin === 'start') {
+    S.contractStartDate = String(t.value || '');
+    contractSoftReady();
+    return;
+  }
+  if (t.dataset && t.dataset.cin === 'furn') {
+    S.contractFurnCost = String(t.value || '').replace(/[^0-9.]/g, '');
+    const h = root.querySelector('.cf [data-furn-help]');
+    if (h) h.textContent = furnSplitText(Number(S.contractFurnCost) || 0);
     return;
   }
   const k = t.dataset && t.dataset.k;

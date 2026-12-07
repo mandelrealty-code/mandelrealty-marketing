@@ -1024,7 +1024,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (op === "save_billing") {
           const propertyId = str(body.property_id || body.id);
           if (!propertyId) return res.status(400).json({ error: "property_id required." });
-          const property = await savePropertyBilling({ ...(body as unknown as SaveBillingInput), property_id: propertyId });
+          // Who confirmed comes from the session (partner sign-in), never from the request body.
+          let by = "Admin";
+          try {
+            const partner = await loadPartnerFromSessionToken(getSessionFromRequest(req.headers.cookie));
+            by = (partner?.name || "").trim().split(/\s+/)[0] || "Admin";
+          } catch {
+            by = "Admin";
+          }
+          const { contract_source: _cs, confirmed_by: _cb, ...input } = body as unknown as SaveBillingInput;
+          const property = await savePropertyBilling({ ...input, property_id: propertyId, confirmed_by: by });
           return res.status(200).json({ property, benchmarks: await listBenchmarks(propertyId) });
         }
         if (op === "seed_benchmarks") {

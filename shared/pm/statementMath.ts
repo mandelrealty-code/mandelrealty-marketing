@@ -14,6 +14,7 @@ import {
   type PmReservationRow,
 } from "./reservationStore.js";
 import type { PmCommissionTerm } from "./types.js";
+import { essentialsFeeCents } from "./billingRules.js";
 
 function db() {
   const sb = getSupabaseAdmin();
@@ -550,6 +551,21 @@ export async function buildMonthStatement(
         meta: `${moneyLabel(growthExcess)} above the ${moneyLabel(benchmarkCents!)} benchmark × ${(endTerm!.above_bps! - endTerm!.rate_bps) / 100}% (${endTerm!.above_bps! / 100}% less the ${endTerm!.rate_bps / 100}% already charged)`,
       });
     }
+  }
+
+  // Managed Essentials: flat monthly fee billed in advance (12-month commitment saves 5%), HST on the fee.
+  let essentialsFee = 0;
+  if (plan === "managed_essentials") {
+    const e = essentialsFeeCents(detail.ess_tier, detail.ess_commitment);
+    essentialsFee = e.fee - e.discount;
+    mrgTotal += essentialsFee;
+    if (hstMode === "invoice") hstTotal += Math.round((essentialsFee * hstBps) / 10000);
+    lines.push({
+      kind: "commission",
+      label: "Managed Essentials fee",
+      amount_cents: -essentialsFee,
+      meta: `${detail.ess_tier === "optimize" ? "Message & Optimize" : "Message & Book"} ${moneyLabel(e.fee)}${e.discount ? ` − ${moneyLabel(e.discount)} (12-month, 5% off)` : ""} · billed in advance`,
+    });
   }
 
   // MRG pays the cleaner but the host keeps the guest cleaning fee: bill the host the rate per turnover.

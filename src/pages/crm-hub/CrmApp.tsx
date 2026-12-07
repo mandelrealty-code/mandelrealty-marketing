@@ -239,6 +239,12 @@ const CrmApp = forwardRef<CrmAppHandle, CrmAppProps>(function CrmApp(props, ref)
           benchmarks?: Record<string, number>;
           designPackage?: string;
           paymentMethod?: string;
+          ownerPayment?: string;
+          startDate?: string;
+          propertySize?: string;
+          extraRooms?: number;
+          furnitureCostCents?: number;
+          floorPlan?: boolean;
         },
       ) => {
         const data = await call<{

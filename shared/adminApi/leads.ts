@@ -257,6 +257,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             benchmarks,
             designPackage: String(body.designPackage ?? "").trim() || undefined,
             paymentMethod: String(body.paymentMethod ?? "").trim() || undefined,
+            ownerPayment: ["auto_deduction", "invoice"].includes(String(body.ownerPayment ?? ""))
+              ? (String(body.ownerPayment) as "auto_deduction" | "invoice")
+              : undefined,
+            startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(body.startDate ?? "")) ? String(body.startDate) : undefined,
+            propertySize: ["1", "2", "3", "4", "5"].includes(String(body.propertySize ?? "")) ? String(body.propertySize) : undefined,
+            extraRooms:
+              body.extraRooms != null && Number.isFinite(Number(body.extraRooms))
+                ? Math.min(20, Math.max(0, Math.round(Number(body.extraRooms))))
+                : undefined,
+            furnitureCostCents:
+              body.furnitureCostCents != null && Number(body.furnitureCostCents) > 0
+                ? Math.round(Number(body.furnitureCostCents))
+                : undefined,
+            floorPlan: typeof body.floorPlan === "boolean" ? body.floorPlan : undefined,
           },
         });
         return res.status(200).json(result);

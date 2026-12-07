@@ -5,7 +5,8 @@
  */
 import { breakdownFromFinancials } from "./financialBreakdown.js";
 import { growthTopUpCents, proratedBenchmarkCents } from "./statementMath.js";
-import { benchmarkRowsForTerm, billingFromContract, cohostSplitBps } from "./contractPrefill.js";
+import { benchmarkRowsForTerm, billingFromContract, cohostSplitBps, launchPackageCents } from "./contractPrefill.js";
+import { essentialsFeeCents, fipBuyoutCents } from "./billingRules.js";
 
 let fails = 0;
 const ok = (cond: boolean, msg: string) => {
@@ -111,11 +112,30 @@ for (const f of FIX) {
     "Confidence Partner: 5% / 45%, 12 months, net of platform fee, cleaner left as is");
   const fur = billingFromContract({ ...c, design_package: "signature" })!;
   ok(fur.plan === "full_service" && fur.term_months === 24, "Furniture program: Full Service, 24 months");
-  ok(billingFromContract({ ...c, plan_tier: "message_book", term: "monthly" }) === null, "Managed Essentials: not filled (flat fee not in billing yet)");
+  const ess = billingFromContract({ ...c, plan_tier: "message_optimize", term: "12" })!;
+  ok(ess.plan === "managed_essentials" && ess.rate_bps === 0 && ess.ess?.tier === "optimize" && ess.ess.commitment === "12" && ess.hst_mode === "invoice" && ess.cleaner === "host",
+    "Managed Essentials: flat fee plan, Message & Optimize, 12-month, invoiced with HST, owner handles cleaning");
+  const inv = billingFromContract({ ...c, plan_tier: "full_service", term: "12", launch_payment: "B", owner_payment: "invoice", property_size: "3", extra_rooms: 1 })!;
+  ok(inv.payment_method === "invoice" && inv.hst_mode === "invoice" && inv.hst_bps === 1300 && inv.cohost_payout_bps === 0 && inv.launch_package_cents === 51900,
+    "Monthly invoice: 13% HST on fees, no co-host split; 3 bed + 1 room = $519");
+  ok(launchPackageCents("2", 1, 24) === 29330, "Launch Package: 2 bed + 1 room, 24 months 30% off = $293.30 (design board G1)");
+  const furn = billingFromContract({ ...c, design_package: "signature", furniture_cost_cents: 560000, floor_plan: true })!;
+  ok(furn.fip?.design === "signature" && furn.fip.floor_plan && furn.fip.cost_cents === 560000, "Furniture contract fills the program fields");
   const rows = benchmarkRowsForTerm({ jan: 3000, nov: 3800, dec: 4200 }, "2026-11-20", 12);
   ok(rows.length === 12 && rows[0]!.year === 2026 && rows[0]!.month === 11 && rows[0]!.amount_cents === 380000
     && rows[2]!.year === 2027 && rows[2]!.month === 1 && rows[2]!.amount_cents === 300000 && rows[3]!.amount_cents === null,
     "benchmarks laid over the term: Nov 2026 → Oct 2027");
+}
+
+// ---- Managed Essentials and Furniture program ----
+{
+  const e = essentialsFeeCents("optimize", "12");
+  const net = e.fee - e.discount;
+  ok(net === 33155 && Math.round((net * 1300) / 10000) === 4310, "Essentials: $349 − $17.45 = $331.55, HST $43.10 (design board E1: total $374.65)");
+  ok(essentialsFeeCents("book", "monthly").fee === 19900 && essentialsFeeCents("book", "monthly").discount === 0, "Essentials: Message & Book monthly $199, no discount");
+  const b = fipBuyoutCents(560000, "2026-06-01", "2026-12-04");
+  ok(b.monthsServed === 6 && b.buyout === 375000, "Furniture buyout: $5,000 MRG share × 18 ÷ 24 = $3,750 (design board F1)");
+  ok(fipBuyoutCents(400000, "2026-06-01", "2028-06-01").buyout === 0, "Furniture: owner owns it after 24 months");
 }
 
 console.log(fails ? `\n${fails} failed` : "\nAll billing checks passed");

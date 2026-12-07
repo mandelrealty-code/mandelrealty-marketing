@@ -14,7 +14,7 @@ function db() {
   return sb;
 }
 
-export const BILLING_PLANS = ["standard", "full_service", "aligned_growth", "confidence_partner", "custom"] as const;
+export const BILLING_PLANS = ["standard", "full_service", "aligned_growth", "confidence_partner", "managed_essentials", "custom"] as const;
 export type BillingPlan = (typeof BILLING_PLANS)[number];
 export const LAUNCH_PAYMENTS = ["at_signing", "first_invoice", "no_upfront", "installments"] as const;
 export type LaunchPayment = (typeof LAUNCH_PAYMENTS)[number];
@@ -31,6 +31,8 @@ export type BenchmarkRow = {
 export function isGrowthPlan(plan: string | null | undefined): boolean {
   return plan === "aligned_growth" || plan === "confidence_partner";
 }
+
+export { ESSENTIALS_TIER_CENTS, essentialsFeeCents, FIP_MRG_CAP_CENTS, fipBuyoutCents } from "./billingRules.js";
 
 const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const intIn = (v: unknown, lo: number, hi: number, what: string): number => {
@@ -70,6 +72,21 @@ export type SaveBillingInput = {
   launch_paid_on: string | null;
   /** Rows to upsert (only the years the card changed). */
   benchmarks?: BenchmarkRow[];
+  ess_tier?: "book" | "optimize" | null;
+  ess_commitment?: "monthly" | "12" | null;
+  ess_pay_by?: "pad" | "card" | null;
+  fip_on?: boolean;
+  fip_furniture_cost_cents?: number | null;
+  fip_design_package?: "essential" | "signature" | null;
+  fip_floor_plan?: boolean;
+  fip_design_paid_on?: string | null;
+  fip_start?: string | null;
+  /** "Confirm and save": the terms match the signed contract. Recorded with who confirmed. */
+  confirm_contract?: boolean;
+  /** Set by the server from the session, never by the client. */
+  confirmed_by?: string;
+  /** Contract fill (server only): which signed contract these terms came from. Clears any earlier confirmation. */
+  contract_source?: { id: string; label: string; signed_on: string | null } | null;
 };
 
 export async function savePropertyBilling(input: SaveBillingInput): Promise<PmPropertyDetail> {
@@ -95,6 +112,29 @@ export async function savePropertyBilling(input: SaveBillingInput): Promise<PmPr
     launch_payment: input.launch_payment == null ? null : one(input.launch_payment, LAUNCH_PAYMENTS, "Launch payment"),
     launch_paid_on: input.launch_paid_on ? (isDate(input.launch_paid_on) ? input.launch_paid_on : (() => { throw new Error("Paid on must be YYYY-MM-DD."); })()) : null,
   };
+  const optDate = (v: unknown, what: string) => (v ? (isDate(v) ? v : (() => { throw new Error(`${what} must be YYYY-MM-DD.`); })()) : null);
+  if (input.ess_tier !== undefined) updates.ess_tier = input.ess_tier == null ? null : one(input.ess_tier, ["book", "optimize"] as const, "Essentials tier");
+  if (input.ess_commitment !== undefined)
+    updates.ess_commitment = input.ess_commitment == null ? null : one(input.ess_commitment, ["monthly", "12"] as const, "Essentials commitment");
+  if (input.ess_pay_by !== undefined) updates.ess_pay_by = input.ess_pay_by == null ? null : one(input.ess_pay_by, ["pad", "card"] as const, "Essentials payment");
+  if (input.fip_on !== undefined) updates.fip_on = Boolean(input.fip_on);
+  if (input.fip_furniture_cost_cents !== undefined)
+    updates.fip_furniture_cost_cents = input.fip_furniture_cost_cents == null ? null : intIn(input.fip_furniture_cost_cents, 0, 1_000_000_00, "Furniture cost (cents)");
+  if (input.fip_design_package !== undefined)
+    updates.fip_design_package = input.fip_design_package == null ? null : one(input.fip_design_package, ["essential", "signature"] as const, "Design package");
+  if (input.fip_floor_plan !== undefined) updates.fip_floor_plan = Boolean(input.fip_floor_plan);
+  if (input.fip_design_paid_on !== undefined) updates.fip_design_paid_on = optDate(input.fip_design_paid_on, "Design package paid on");
+  if (input.fip_start !== undefined) updates.fip_start = optDate(input.fip_start, "Program start date");
+  if (input.contract_source !== undefined) {
+    updates.billing_contract_id = input.contract_source?.id ?? null;
+    updates.billing_contract_label = input.contract_source?.label ?? null;
+    updates.billing_contract_signed_on = input.contract_source?.signed_on ?? null;
+    updates.billing_confirmed_at = null;
+    updates.billing_confirmed_by = null;
+  } else if (input.confirm_contract) {
+    updates.billing_confirmed_at = new Date().toISOString();
+    updates.billing_confirmed_by = (input.confirmed_by || "Admin").slice(0, 60);
+  }
 
   // Validate everything before writing anything.
   let term: SaveBillingInput["term"] = null;
@@ -102,6 +142,7 @@ export async function savePropertyBilling(input: SaveBillingInput): Promise<PmPr
     const plan = one(input.term.plan, BILLING_PLANS, "Plan");
     const rate = intIn(input.term.rate_bps, 0, 10000, "Rate (bps)");
     const above = isGrowthPlan(plan) ? intIn(input.term.above_bps, 0, 10000, "Above benchmark rate (bps)") : null;
+    if (plan === "managed_essentials" && rate !== 0) throw new Error("Managed Essentials is a flat fee: rate must be 0.");
     if (!isDate(input.term.effective_from)) throw new Error("Effective from must be a date.");
     term = { plan, rate_bps: rate, above_bps: above, effective_from: input.term.effective_from };
   }

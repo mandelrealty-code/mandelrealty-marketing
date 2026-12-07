@@ -103,6 +103,23 @@ export type PropertyDetail = PropertyRow & {
   launch_extra_rooms?: number;
   launch_payment?: "at_signing" | "first_invoice" | "no_upfront" | "installments" | null;
   launch_paid_on?: string | null;
+  /** Signed CRM contract that filled these terms (pm_billing_plans_v2.sql). */
+  billing_contract_id?: string | null;
+  billing_contract_label?: string | null;
+  billing_contract_signed_on?: string | null;
+  billing_confirmed_at?: string | null;
+  billing_confirmed_by?: string | null;
+  /** Managed Essentials. */
+  ess_tier?: "book" | "optimize" | null;
+  ess_commitment?: "monthly" | "12" | null;
+  ess_pay_by?: "pad" | "card" | null;
+  /** Furniture Investment Program. */
+  fip_on?: boolean;
+  fip_furniture_cost_cents?: number | null;
+  fip_design_package?: "essential" | "signature" | null;
+  fip_floor_plan?: boolean;
+  fip_design_paid_on?: string | null;
+  fip_start?: string | null;
   cleaning_fee_keeper: "mrg" | "host";
   commission_base_mode: "nightly" | "nightly_minus_host_fee";
   hst_mode: "cohost" | "invoice";
