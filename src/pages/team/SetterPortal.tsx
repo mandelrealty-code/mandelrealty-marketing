@@ -1534,21 +1534,6 @@ export function SetterPortal({ user }: { user: PortalUser }) {
           <b>How it’s counted:</b> from when you press Call until you hang up, including calls nobody answers. When you transfer to Ryan, your
           time stops when you leave the call. Calls made outside the CRM aren’t counted.
         </div>
-        <div className="acts">
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!perSecs}
-            onClick={() => {
-              if (!perSecs) return;
-              const v = hm(perSecs.secs);
-              void navigator.clipboard?.writeText(`${v} billable`).catch(() => undefined);
-              say(`Copied ${v}`);
-            }}
-          >
-            Copy for my invoice
-          </button>
-        </div>
       </section>
     </div>
   );
