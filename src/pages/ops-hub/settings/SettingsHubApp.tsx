@@ -20,6 +20,7 @@ import {
   type PartnerRow,
 } from "./SettingsCards";
 import { TemplatesCard } from "./TemplatesCard";
+import { QuickBooksCard } from "./QuickBooksCard";
 import { Icon } from "../clients/icons";
 
 type SettingsTab = "general" | "connectors";
@@ -72,7 +73,11 @@ export function SettingsHubApp({ route, setRoute, onModeChange, onLogout, embedd
   const [sheet, setSheet] = useState<Sheet>(null);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
-  const [tab, setTab] = useState<SettingsTab>("general");
+  const [tab, setTab] = useState<SettingsTab>(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "connectors"
+      ? "connectors"
+      : "general",
+  );
   const [pickerFresh, setPickerFresh] = useState(false);
   const [hospPropertyCount, setHospPropertyCount] = useState<number | undefined>();
   const [partners, setPartners] = useState<PartnerRow[]>([]);
@@ -491,6 +496,8 @@ export function SettingsHubApp({ route, setRoute, onModeChange, onLogout, embedd
     <LogoutCard busy={busy} onLogout={() => void logout()} partnerName={currentPartnerName} />
   );
   const connectorsCard = (
+    <>
+    <QuickBooksCard phone={phone} onToast={setToast} onError={setError} />
     <ConnectorsCard
       hospitableConnected={hospitableConnected}
       hospitableMcp={hospitableMcp}
@@ -502,6 +509,7 @@ export function SettingsHubApp({ route, setRoute, onModeChange, onLogout, embedd
       onToast={setToast}
       onError={setError}
     />
+    </>
   );
 
   const generalPane = phone ? (

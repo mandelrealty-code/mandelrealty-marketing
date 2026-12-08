@@ -1,0 +1,42 @@
+/* QuickBooks card (Settings → Connectors). From mrg-month-end.html: .qbc .qh .qrow .dfr .ban .tagr */
+.mrgc .qbx{display:flex;flex-direction:column;gap:14px;margin-bottom:14px}
+.mrgc .qbx .qbc{max-width:760px;padding:18px 20px}
+.mrgc .qbx .qbc.off{opacity:.6}
+.mrgc .qbx .qh{display:flex;gap:12px;align-items:flex-start}
+.mrgc .qbx .qlogo{width:40px;height:40px;border-radius:10px;background:var(--panel);display:grid;place-items:center;color:var(--ink);flex:none}
+.mrgc .qbx .qlogo svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.mrgc .qbx .qh h2,.mrgc .qbx .h2s{font-size:var(--t-md);font-weight:650;color:var(--ink);margin:0}
+.mrgc .qbx .qh p{margin:3px 0 0;font-size:var(--t-sm);color:var(--ink2);max-width:560px}
+.mrgc .qbx .qrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line-2)}
+.mrgc .qbx .qrow .sp{flex:1}
+.mrgc .qbx .qrow b{display:block;color:var(--ink)}
+.mrgc .qbx .qmeta{font-size:12px;color:var(--muted)}
+.mrgc .qbx .qsub{margin:10px 0 0;font-size:12px;color:var(--muted)}
+.mrgc .qbx .dfl{display:flex;flex-direction:column}
+.mrgc .qbx .dfr{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line-2)}
+.mrgc .qbx .dfr:first-child{border-top:0}
+.mrgc .qbx .dfr label{font-size:var(--t-sm);font-weight:600;color:var(--ink)}
+.mrgc .qbx .dfr select.input{height:44px;width:100%}
+.mrgc .qbx .dact{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:14px}
+.mrgc .qbx .tagr{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
+.mrgc .qbx .tagr.g{background:oklch(0.6 0.13 155 / .14);color:oklch(0.42 0.1 155)}
+.mrgc .qbx .tagr.a{background:oklch(0.6 0.14 65 / .14);color:oklch(0.47 0.12 60)}
+.mrgc .qbx .tagr.n{background:var(--panel);color:var(--ink2)}
+.mrgc .qbx .tagr svg{width:14px;height:14px}
+.mrgc .qbx .ban{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border-radius:12px;margin-top:12px;font-size:var(--t-sm);color:var(--ink2)}
+.mrgc .qbx .ban>svg{margin-top:3px;flex:none;width:16px;height:16px}
+.mrgc .qbx .ban>div{flex:1 1 220px;min-width:0}
+.mrgc .qbx .ban b{display:block;color:var(--ink);font-size:var(--t-base)}
+.mrgc .qbx .ban .btn{flex:none;align-self:center}
+.mrgc .qbx .ban.a{background:oklch(0.6 0.14 65 / .09);border:1px solid oklch(0.6 0.14 65 / .3)}
+.mrgc .qbx .ban.a>svg{color:oklch(0.47 0.12 60)}
+.mrgc .qbx .ban.r{background:oklch(0.6 0.19 25 / .06);border:1px solid oklch(0.6 0.19 25 / .28)}
+.mrgc .qbx .ban.r>svg{color:oklch(0.48 0.17 25)}
+.mrgc .qbx .skl{display:block;height:14px;border-radius:6px;background:var(--panel);margin:6px 0}
+.mrgc .qbx .btn:disabled{opacity:.5;cursor:not-allowed}
+.mrgc.is-phone .qbx .qbc{padding:16px}
+.mrgc.is-phone .qbx .dfr{grid-template-columns:1fr;gap:4px}
+.mrgc.is-phone .qbx .ban{flex-wrap:wrap}
+.mrgc.is-phone .qbx .ban .btn{width:100%;height:44px}
+.mrgc.is-phone .qbx .qrow .btn{height:44px}
+.mrgc.is-phone .qbx .dact .btn{flex:1;height:44px}

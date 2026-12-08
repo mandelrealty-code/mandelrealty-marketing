@@ -7,6 +7,7 @@ import handleCopilot from "../shared/adminApi/copilot.js";
 import handleGmail from "../shared/adminApi/gmail.js";
 import handleOutlook from "../shared/adminApi/outlook.js";
 import handlePm from "../shared/adminApi/pm.js";
+import handleQbo from "../shared/adminApi/qbo.js";
 import handleSession from "../shared/adminApi/session.js";
 import handleSettings from "../shared/adminApi/settings.js";
 import handleSign from "../shared/adminApi/sign.js";
@@ -69,6 +70,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return handleGmail(req, res);
     case "outlook":
       return handleOutlook(req, res);
+    case "qbo":
+      return handleQbo(req, res);
     case "ops_hub":
       return handleOpsHubWebhook(req, res);
     case "sign":

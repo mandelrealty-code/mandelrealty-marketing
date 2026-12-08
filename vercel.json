@@ -127,6 +127,10 @@
       "destination": "/api/admin?section=outlook&op=callback"
     },
     {
+      "source": "/api/admin/qbo/:op",
+      "destination": "/api/admin?section=qbo&op=:op"
+    },
+    {
       "source": "/api/webhooks/ops-hub",
       "destination": "/api/admin?section=ops_hub"
     },
