@@ -146,6 +146,8 @@
     },
     { "source": "/thank-you", "destination": "/index.html" },
     { "source": "/privacy", "destination": "/index.html" },
+    { "source": "/terms", "destination": "/index.html" },
+    { "source": "/terms-of-use", "destination": "/index.html" },
     { "source": "/book-a-call", "destination": "/index.html" },
     { "source": "/get-estimate", "destination": "/index.html" },
     { "source": "/muskoka", "destination": "/index.html" },

@@ -1,6 +1,7 @@
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { ThankYouPage } from "./pages/ThankYouPage";
 import { PrivacyPolicyPage } from "./pages/PrivacyPolicyPage";
+import { TermsPage } from "./pages/TermsPage";
 import { AdsLandingPage } from "./pages/AdsLandingPage";
 import { MuskokaPage } from "./pages/MuskokaPage";
 import { ManagementHubPage } from "./pages/ManagementHubPage";
@@ -79,6 +80,10 @@ export default function App() {
 
   if (path === "/privacy" || path === "/privacy-policy") {
     return <PrivacyPolicyPage />;
+  }
+
+  if (path === "/terms" || path === "/terms-of-use") {
+    return <TermsPage />;
   }
 
   if (path === "/book-a-call" || path === "/get-estimate") {
