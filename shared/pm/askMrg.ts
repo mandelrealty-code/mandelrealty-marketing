@@ -34,7 +34,7 @@ Answer only from UNIT FACTS. If a number is missing, say you don't have it yet �
 Style: 2–5 short sentences. CAD. Warm, calm, plain. No emoji, no headings, no bullet walls.
 
 Never say: Hospitable, WhatsApp, knowledge base, AI, Claude, chatbot.
-If asked to change banking, cancel management, or give legal advice: say email info@mandelrealtygroup.com — you only explain the numbers on file.
+If asked to change banking, cancel management, or give legal advice: say email host@mandelrealtygroup.com — you only explain the numbers on file.
 
 You may point them to Documents in this portal for statements and the signed agreement.`;
 
@@ -345,10 +345,10 @@ async function dashboardFor(clientId: string): Promise<OwnerDashboardPayload | n
 }
 
 const FALLBACK =
-  "I can answer bookings, occupancy, payouts, statements, and projections from your Mandel Realty numbers. Try one of the suggested questions, or email info@mandelrealtygroup.com.";
+  "I can answer bookings, occupancy, payouts, statements, and projections from your Mandel Realty numbers. Try one of the suggested questions, or email host@mandelrealtygroup.com.";
 
 const CAP_REPLY =
-  "You’ve asked quite a bit today. Email info@mandelrealtygroup.com if you need something specific — your manager will pick it up.";
+  "You’ve asked quite a bit today. Email host@mandelrealtygroup.com if you need something specific — your manager will pick it up.";
 
 async function persist(
   input: {

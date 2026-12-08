@@ -5,7 +5,7 @@ Use this when a lead asks about the Growth Partnership, growth fee, lower base f
 ## What it is
 Mandel Realty Group Growth Partnership is a performance-tied full management plan for hosts who already have a live short-term rental listing with booking history. MRG gets a smaller fee on revenue up to the host's own monthly benchmark, and a larger fee only on revenue above that benchmark.
 
-Contact: info@mandelrealtygroup.com · (647) 381-7325 · Toronto.
+Contact: host@mandelrealtygroup.com · (647) 381-7325 · Toronto.
 
 ## Who qualifies
 - Property must have an existing live Airbnb (or other STR) listing with demonstrated booking history.

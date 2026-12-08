@@ -161,7 +161,7 @@ export function PlanStubPage({ planId }: { planId: PlanStubId }) {
         <p className="plan-stub__back">
           <a href="/#plans">See all four plans</a>
           {" · "}
-          <a href={EMAIL_HREF}>info@mandelrealtygroup.com</a>
+          <a href={EMAIL_HREF}>host@mandelrealtygroup.com</a>
         </p>
       </main>
     </div>

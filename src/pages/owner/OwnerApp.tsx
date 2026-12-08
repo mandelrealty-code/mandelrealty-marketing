@@ -409,7 +409,7 @@ export function OwnerApp() {
                 {busy ? "Signing in…" : "Continue"}
               </GoldButton>
               <a
-                href="mailto:info@mandelrealtygroup.com"
+                href="mailto:host@mandelrealtygroup.com"
                 className="text-center text-[13px] text-[#9a9590] hover:text-[#c4a35a]"
               >
                 Need help?

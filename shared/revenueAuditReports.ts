@@ -43,7 +43,7 @@ function esc(s: string): string {
 function emailFrom(): string {
   return (
     process.env.RESEND_FROM?.trim() ||
-    "Mandel Realty Group <info@mandelrealtygroup.com>"
+    "Mandel Realty Group <host@mandelrealtygroup.com>"
   );
 }
 

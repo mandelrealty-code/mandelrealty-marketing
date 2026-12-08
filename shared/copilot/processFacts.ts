@@ -51,7 +51,7 @@ export function registrationSignOff(facts: string): string {
 /** The unit proposal email, as commitProposalSend sends it. */
 export const PROPOSAL_PROCESS = {
   recipients: "the client's email address on file in OPS",
-  sender: "Mandel Realty Group <info@mandelrealtygroup.com>",
+  sender: "Mandel Realty Group <host@mandelrealtygroup.com>",
   subject: "Unit proposal for {address}",
   body: "the estimate and the full total in CAD, with the proposal PDF attached",
 };

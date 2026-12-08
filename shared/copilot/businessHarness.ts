@@ -229,7 +229,7 @@ const built = buildingMail({ id: "husson", code: "HMHUSSON01", status: "accepted
 if (built.to !== "supervisorelement@gmail.com, conciergetscc1851@gmail.com, tscc1851office@gmail.com, kshewnarain@rogers.com") fail(`draft recipients: ${built.to}`);
 if (built.subject !== "AirBNB Rental for Unit 318 from Friday, October 16, 2026 - Monday, October 19, 2026" || !built.body.endsWith("Shane, Co-Host 647-822-0448") || !/P4-62/.test(built.body)) fail(`draft from the record: ${built.subject} / ${built.body}`);
 const proposalAnswer = await send("biz-process-proposal", "who does the unit proposal email normally go to, and what subject do we use?");
-if (!/client's email address on file in OPS/.test(proposalAnswer.body) || !/Subject: Unit proposal for \[unit address\]/.test(proposalAnswer.body) || !/info@mandelrealtygroup\.com/.test(proposalAnswer.body)) fail(`proposal process: ${proposalAnswer.body}`);
+if (!/client's email address on file in OPS/.test(proposalAnswer.body) || !/Subject: Unit proposal for \[unit address\]/.test(proposalAnswer.body) || !/host@mandelrealtygroup\.com/.test(proposalAnswer.body)) fail(`proposal process: ${proposalAnswer.body}`);
 
 // Item identity: a Manik reply and a Husson registration, both in Sent; the newer Manik reply mentions the building.
 {

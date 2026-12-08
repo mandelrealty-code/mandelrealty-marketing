@@ -20,8 +20,8 @@ export async function sendStaffInviteEmail(input: {
   if (!apiKey) return { ok: false, message: "RESEND_API_KEY not configured." };
   const from =
     process.env.RESEND_FROM?.trim() ||
-    "Mandel Realty Group <info@mandelrealtygroup.com>";
-  const replyTo = process.env.RESEND_REPLY_TO?.trim() || "info@mandelrealtygroup.com";
+    "Mandel Realty Group <host@mandelrealtygroup.com>";
+  const replyTo = process.env.RESEND_REPLY_TO?.trim() || "host@mandelrealtygroup.com";
   const portal = teamPortalUrl(input.slug);
   const code = input.tempPassword.trim();
   if (!code) return { ok: false, message: "tempPassword required." };
@@ -82,8 +82,8 @@ export async function sendTaskAssignedEmail(input: {
 }): Promise<{ ok: boolean; message?: string }> {
   const apiKey = process.env.RESEND_API_KEY?.trim() || "";
   if (!apiKey) return { ok: false, message: "RESEND_API_KEY not configured." };
-  const from = process.env.RESEND_FROM?.trim() || "Mandel Realty Group <info@mandelrealtygroup.com>";
-  const replyTo = process.env.RESEND_REPLY_TO?.trim() || "info@mandelrealtygroup.com";
+  const from = process.env.RESEND_FROM?.trim() || "Mandel Realty Group <host@mandelrealtygroup.com>";
+  const replyTo = process.env.RESEND_REPLY_TO?.trim() || "host@mandelrealtygroup.com";
   const portal = teamPortalUrl(input.slug);
   const many = input.tasks.length > 1;
   const subject = many ? `${input.tasks.length} tasks for you: ${input.unit}` : `A task for you: ${input.unit}`;

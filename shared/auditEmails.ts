@@ -5,7 +5,7 @@ import {
   STR_ALLOWED_LABEL,
 } from "./qualifierOptions.js";
 
-export const LEAD_INBOX = "info@mandelrealtygroup.com";
+export const LEAD_INBOX = "host@mandelrealtygroup.com";
 /** Ryan’s booking alert inbox (call booked emails). */
 export const BOOKING_TEAM_INBOX = "mandelrealtyteam@gmail.com";
 export const PHONE_DISPLAY = "647-381-7325";

@@ -5,7 +5,7 @@ Use this when a lead asks about Managed Essentials, a flat monthly management fe
 ## What it is
 Managed Essentials is Mandel Realty Group's fixed monthly fee plan with a limited, defined scope. Unlike Full-Service / Growth Partnership (percentage of revenue), this is a predictable flat cost for owners who want to stay more hands-on and only offload specific tasks.
 
-Contact: info@mandelrealtygroup.com · (647) 381-7325 · Toronto.
+Contact: host@mandelrealtygroup.com · (647) 381-7325 · Toronto.
 
 ## Two plans (owner picks one)
 Fees below exclude HST. HST applies on top.

@@ -167,12 +167,12 @@ function passwordBlock(password: string, portalWithCode: string): string {
 function inviteFrom(): string {
   return (
     process.env.RESEND_FROM?.trim() ||
-    "Mandel Realty Group <info@mandelrealtygroup.com>"
+    "Mandel Realty Group <host@mandelrealtygroup.com>"
   );
 }
 
 function deliverabilityHeaders(): Record<string, string> {
-  const reply = process.env.RESEND_REPLY_TO?.trim() || "info@mandelrealtygroup.com";
+  const reply = process.env.RESEND_REPLY_TO?.trim() || "host@mandelrealtygroup.com";
   return {
     "List-Unsubscribe": `<mailto:${reply}?subject=unsubscribe>`,
     "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
@@ -198,7 +198,7 @@ export async function sendOwnerInviteEmail(input: {
   const portal = ownerPortalUrl(input.slug);
   const contracts = ownerPortalUrl(input.slug, "contracts");
   const prop = input.propertyLabel?.trim();
-  const replyTo = process.env.RESEND_REPLY_TO?.trim() || "info@mandelrealtygroup.com";
+  const replyTo = process.env.RESEND_REPLY_TO?.trim() || "host@mandelrealtygroup.com";
   const code = input.tempPassword?.trim() || "";
   const withCode = (url: string) =>
     code ? `${url}${url.includes("?") ? "&" : "?"}code=${encodeURIComponent(code)}` : url;
@@ -391,7 +391,7 @@ export async function sendSignedAgreementEmail(input: {
   const from = inviteFrom();
   const docs = ownerPortalUrl(input.slug, "documents");
   const prop = input.propertyLabel?.trim();
-  const replyTo = process.env.RESEND_REPLY_TO?.trim() || "info@mandelrealtygroup.com";
+  const replyTo = process.env.RESEND_REPLY_TO?.trim() || "host@mandelrealtygroup.com";
   const html = contractSignedClientEmail({
     firstName: input.firstName,
     planName: "management",
@@ -440,7 +440,7 @@ export async function sendCrmSignedPdfEmail(input: {
   const apiKey = process.env.RESEND_API_KEY?.trim() || "";
   if (!apiKey) return { ok: false, message: "RESEND_API_KEY not configured." };
   const from = inviteFrom();
-  const replyTo = process.env.RESEND_REPLY_TO?.trim() || "info@mandelrealtygroup.com";
+  const replyTo = process.env.RESEND_REPLY_TO?.trim() || "host@mandelrealtygroup.com";
   const plan = input.planName.trim() || "management";
   const prop = input.propertyLabel?.trim() || "your property";
   const html = contractSignedClientEmail({
@@ -493,7 +493,7 @@ export async function sendCrmMagicSignEmail(input: {
   const apiKey = process.env.RESEND_API_KEY?.trim() || "";
   if (!apiKey) return { ok: false, message: "RESEND_API_KEY not configured." };
   const from = inviteFrom();
-  const replyTo = process.env.RESEND_REPLY_TO?.trim() || "info@mandelrealtygroup.com";
+  const replyTo = process.env.RESEND_REPLY_TO?.trim() || "host@mandelrealtygroup.com";
   const first = input.firstName.trim() || "there";
   const plan = input.planName.trim() || "management";
   const rawProp = String(input.propertyLabel ?? "").trim();

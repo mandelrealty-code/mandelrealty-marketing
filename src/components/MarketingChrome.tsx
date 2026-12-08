@@ -95,7 +95,7 @@ export function MarketingFooter({ bookHref = "/book-a-call" }: { bookHref?: stri
           title="Get started"
           links={[
             { href: bookHref, label: "Book a free 15-minute call" },
-            { href: "mailto:info@mandelrealtygroup.com", label: "info@mandelrealtygroup.com" },
+            { href: "mailto:host@mandelrealtygroup.com", label: "host@mandelrealtygroup.com" },
             { href: "/privacy", label: "Privacy" },
           ]}
         />
