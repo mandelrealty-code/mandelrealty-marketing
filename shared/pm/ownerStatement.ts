@@ -26,6 +26,7 @@ import {
   buildMonthPortfolio,
   buildMonthStatement,
   type ManualExpense,
+  type MonthPortfolio,
   type MonthStatement,
   type StayStatementLine,
 } from "./statementMath.js";
@@ -296,10 +297,25 @@ function dealLabelFromStatement(s: MonthStatement): string {
   }`;
 }
 
+/** Month portfolios shared within one request (e.g. the monthly report also needs past months). */
+export type PortfolioMemo = Map<string, Promise<MonthPortfolio>>;
+
+export function memoPortfolio(memo: PortfolioMemo, clientId: string, yearMonth: string): Promise<MonthPortfolio> {
+  let p = memo.get(yearMonth);
+  if (!p) {
+    p = buildMonthPortfolio(yearMonth, { clientId });
+    memo.set(yearMonth, p);
+  }
+  return p;
+}
+
 export async function buildOwnerStatement(
   clientId: string,
   yearMonth: string,
+  opts?: { memo?: PortfolioMemo },
 ): Promise<OwnerStatement> {
+  const memo: PortfolioMemo = opts?.memo ?? new Map();
+  const portfolioFor = (key: string) => memoPortfolio(memo, clientId, key);
   if (!/^\d{4}-\d{2}$/.test(yearMonth)) {
     throw new Error("month must be YYYY-MM.");
   }
@@ -307,7 +323,7 @@ export async function buildOwnerStatement(
   if (!client) throw new Error("Client not found.");
 
   const [portfolio, props] = await Promise.all([
-    buildMonthPortfolio(yearMonth, { clientId }),
+    portfolioFor(yearMonth),
     listPmProperties(clientId),
   ]);
   const addressById = new Map(props.map((p) => [p.id, (p.address || "").trim()]));
@@ -545,7 +561,7 @@ export async function buildOwnerStatement(
 
   let prior: OwnerStatementCompare | null = null;
   try {
-    const priorPortfolio = await buildMonthPortfolio(priorMonthKey, { clientId });
+    const priorPortfolio = await portfolioFor(priorMonthKey);
     prior = {
       year_month: priorMonthKey,
       title: monthTitle(priorMonthKey),
@@ -659,34 +675,24 @@ export async function buildOwnerStatement(
   const paceStart = addDaysIso(monthEnd, 1);
   const paceDays = 60;
   const paceEnd = addDaysIso(paceStart, paceDays - 1);
-  const paceRows = await listReservationsOverlappingRange(
-    propertyIds,
-    paceStart,
-    paceEnd,
-  );
+  const lyPaceStart = addDaysIso(paceStart, -365);
+  const lyPaceEnd = addDaysIso(paceEnd, -365);
+  const nextMonthKey = shiftYearMonth(yearMonth, 1);
+  const nextBounds = monthBounds(nextMonthKey);
+  const [paceRows, lyPaceRows, nextRows] = await Promise.all([
+    listReservationsOverlappingRange(propertyIds, paceStart, paceEnd),
+    listReservationsOverlappingRange(propertyIds, lyPaceStart, lyPaceEnd),
+    listReservationsOverlappingRange(propertyIds, nextBounds.start, nextBounds.end),
+  ]);
   const paceNights = countPaceNights(paceRows, paceStart, paceEnd);
   const paceAvailable = paceDays * unitCount;
   const paceBps =
     paceAvailable > 0 ? Math.round((paceNights * 10000) / paceAvailable) : 0;
 
-  const lyPaceStart = addDaysIso(paceStart, -365);
-  const lyPaceEnd = addDaysIso(paceEnd, -365);
-  const lyPaceRows = await listReservationsOverlappingRange(
-    propertyIds,
-    lyPaceStart,
-    lyPaceEnd,
-  );
   const lyPaceNights = countPaceNights(lyPaceRows, lyPaceStart, lyPaceEnd);
   const lyPaceBps =
     paceAvailable > 0 ? Math.round((lyPaceNights * 10000) / paceAvailable) : 0;
 
-  const nextMonthKey = shiftYearMonth(yearMonth, 1);
-  const nextBounds = monthBounds(nextMonthKey);
-  const nextRows = await listReservationsOverlappingRange(
-    propertyIds,
-    nextBounds.start,
-    nextBounds.end,
-  );
   const nextNights = countPaceNights(nextRows, nextBounds.start, nextBounds.end);
   const nextAvailable = daysInMonth(nextMonthKey) * unitCount;
   let nextAccom = 0;
@@ -706,28 +712,28 @@ export async function buildOwnerStatement(
   let priorYtdNet = 0;
   let priorYtdNights = 0;
   let priorYtdAvail = 0;
-  for (let m = 1; m <= monthNum; m++) {
-    const key = `${ys}-${String(m).padStart(2, "0")}`;
-    const priorKey = `${ys! - 1}-${String(m).padStart(2, "0")}`;
-    try {
-      const p = await buildMonthPortfolio(key, { clientId });
-      ytdGross += p.units.reduce((sum, u) => sum + (u.nightly_total_cents ?? 0), 0);
-      ytdNet += p.net_to_host_cents;
-      ytdAvail += daysInMonth(key) * unitCount;
-    } catch {
-      /* skip */
-    }
-    try {
-      const p = await buildMonthPortfolio(priorKey, { clientId });
-      priorYtdGross += p.units.reduce(
-        (sum, u) => sum + (u.nightly_total_cents ?? 0),
-        0,
-      );
-      priorYtdNet += p.net_to_host_cents;
-      priorYtdAvail += daysInMonth(priorKey) * unitCount;
-    } catch {
-      /* skip */
-    }
+  // All YTD months build at once (was one by one: most of the wait).
+  const ytdKeys = Array.from({ length: monthNum }, (_, i) => String(i + 1).padStart(2, "0"));
+  const settle = (key: string) =>
+    portfolioFor(key).then(
+      (p) => ({ key, p }),
+      () => null,
+    );
+  const [ytdMonths, priorYtdMonths] = await Promise.all([
+    Promise.all(ytdKeys.map((m) => settle(`${ys}-${m}`))),
+    Promise.all(ytdKeys.map((m) => settle(`${ys! - 1}-${m}`))),
+  ]);
+  for (const x of ytdMonths) {
+    if (!x) continue;
+    ytdGross += x.p.units.reduce((sum, u) => sum + (u.nightly_total_cents ?? 0), 0);
+    ytdNet += x.p.net_to_host_cents;
+    ytdAvail += daysInMonth(x.key) * unitCount;
+  }
+  for (const x of priorYtdMonths) {
+    if (!x) continue;
+    priorYtdGross += x.p.units.reduce((sum, u) => sum + (u.nightly_total_cents ?? 0), 0);
+    priorYtdNet += x.p.net_to_host_cents;
+    priorYtdAvail += daysInMonth(x.key) * unitCount;
   }
   // Better YTD nights: stays whose statement month (majority nights) is in YTD.
   const ytdStart = `${ys}-01-01`;

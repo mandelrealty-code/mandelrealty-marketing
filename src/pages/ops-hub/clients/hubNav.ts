@@ -63,6 +63,7 @@ export function navigateHub(host: HubNavHost, id: string) {
       createClient: false,
       hstClientId: null,
       employeeId: null,
+      monthEnd: false,
     },
     { push: true },
   );

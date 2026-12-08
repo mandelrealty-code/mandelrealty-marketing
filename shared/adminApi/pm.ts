@@ -463,6 +463,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(status).json({ error: msg });
         }
       }
+      if (resource === "month_end") {
+        // Partner session only. Read-only: what would go out this month and what needs a look.
+        const yearMonth =
+          typeof req.query.month === "string" && /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : previousYearMonth();
+        const { buildMonthEnd } = await import("../pm/monthEnd.js");
+        res.setHeader("Cache-Control", "private, no-store");
+        return res.status(200).json(await buildMonthEnd(yearMonth));
+      }
       if (resource === "monthly_report") {
         // Preview only (partner session). Nothing is sent from here.
         const yearMonth =
@@ -477,7 +485,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const report = await buildMonthlyReport(clientId, yearMonth);
           res.setHeader("Cache-Control", "private, no-store");
           if (req.query.format === "json") {
-            return res.status(200).json({ tie: report.tie, pages: report.pages });
+            return res.status(200).json({ tie: report.tie, pages: report.pages, invoice: report.invoice });
           }
           res.setHeader("Content-Type", "text/html; charset=utf-8");
           res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -802,6 +810,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === "POST") {
       const body = readBody(req);
       const op = str(body.op);
+
+      if (resource === "month_end" && op === "save") {
+        // Save email edits or Approve. Never sends anything.
+        const clientId = str(body.client_id).trim();
+        const yearMonth = str(body.month);
+        if (!clientId || !/^\d{4}-\d{2}$/.test(yearMonth)) return res.status(400).json({ error: "client_id and month required." });
+        let me = "Admin";
+        try {
+          const partner = await loadPartnerFromSessionToken(getSessionFromRequest(req.headers.cookie));
+          me = (partner?.name || "").trim().split(/\s+/)[0] || "Admin";
+        } catch {
+          me = "Admin";
+        }
+        const { saveMonthEndDraft } = await import("../pm/monthEnd.js");
+        await saveMonthEndDraft(
+          clientId,
+          yearMonth,
+          {
+            approve: body.approve === true,
+            email_to: typeof body.email_to === "string" ? body.email_to : undefined,
+            email_subject: typeof body.email_subject === "string" ? body.email_subject : undefined,
+            email_message: typeof body.email_message === "string" ? body.email_message : undefined,
+          },
+          me,
+        );
+        return res.status(200).json({ ok: true });
+      }
 
       if (resource === "clients") {
         if (op === "create") {

@@ -22,6 +22,7 @@ import { ConfirmModal, Toast, useIsPhone } from "../clients/uiBits";
 import { AddCostSheet, type AddCostInput } from "./AddCostSheet";
 import { CompanyPnlSheet } from "./CompanyPnlSheet";
 import { HstWorklist } from "./HstWorklist";
+import { MonthEndView } from "./MonthEnd";
 import { PortfolioView, type PortfolioCounts } from "./PortfolioView";
 import { SubscriptionsSheet } from "./SubscriptionsSheet";
 import {
@@ -179,7 +180,7 @@ export function RevenueHubApp({ route, setRoute, onModeChange, embedded = false 
 
   const navOps = useCallback(
     (
-      patch: Partial<Pick<AdminRoute, "opsTab" | "propertyId" | "clientId" | "clientEdit" | "createClient" | "hstClientId">>,
+      patch: Partial<Pick<AdminRoute, "opsTab" | "propertyId" | "clientId" | "clientEdit" | "createClient" | "hstClientId" | "monthEnd">>,
       push = true,
     ) => {
       setRoute(
@@ -192,6 +193,7 @@ export function RevenueHubApp({ route, setRoute, onModeChange, embedded = false 
           clientEdit: Boolean(patch.clientEdit),
           createClient: Boolean(patch.createClient),
           hstClientId: patch.hstClientId === undefined ? null : patch.hstClientId,
+          monthEnd: Boolean(patch.monthEnd),
         },
         { push },
       );
@@ -410,7 +412,16 @@ export function RevenueHubApp({ route, setRoute, onModeChange, embedded = false 
   /* ---------------- render ---------------- */
 
   let body: ReactNode;
-  if (view === "hst") {
+  if (route.monthEnd) {
+    body = (
+      <MonthEndView
+        phone={phone}
+        onBack={() => navOps({ opsTab: "month" })}
+        onOpenSettings={() => setRoute({ ...route, mode: "ops", opsTab: "settings", monthEnd: false }, { push: true })}
+        onToast={setToast}
+      />
+    );
+  } else if (view === "hst") {
     body = (
       <HstWorklist
         phone={phone}
@@ -463,6 +474,7 @@ export function RevenueHubApp({ route, setRoute, onModeChange, embedded = false 
         onSyncOne={(u) => void syncOne(u.property_id, u.property_name)}
         onExport={exportCsv}
         onOpenHst={() => setView("hst")}
+        onOpenMonthEnd={() => navOps({ opsTab: "month", monthEnd: true })}
         onOpenProperty={openProperty}
         onGoProperties={() => navOps({ opsTab: "properties" })}
         onOpenPnl={() => {

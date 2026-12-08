@@ -28,6 +28,8 @@ export type MonthlyReportData = {
   receipts: Record<string, MonthlyReportReceipt>;
   logo: string;
   phone_display: string;
+  /** From buildMonthEndInvoice(); doc number and due date are known once the invoice exists in QuickBooks. */
+  invoice: { kind: "invoice" | "report_only"; total_cents: number; doc_number?: string | null; due?: string | null; problems: string[] };
 };
 
 export type TieOut = { ok: boolean; problems: string[]; warnings: string[] };
@@ -117,9 +119,10 @@ function unitParts(s: UnitStatement) {
   const management = s.mrg_commission_cents - essentials - growth;
   const hstCohost = s.hst_mode === "cohost" ? s.hst_cents : 0;
   const hstInvoice = s.hst_mode === "invoice" ? s.hst_cents : 0;
+  const missedBilled = s.cleaning_missed_billed_cents || 0;
   const lines =
     accommodation + cleaning - platformDeducted - cleaningToMrg - management - growth - essentials -
-    hstCohost - hstInvoice - s.expense_cents - (s.cleaning_bill_cents || 0);
+    hstCohost - hstInvoice - s.expense_cents - (s.cleaning_bill_cents || 0) - missedBilled - (s.billed_hst_cents || 0);
   return {
     accommodation,
     cleaning,
@@ -133,6 +136,8 @@ function unitParts(s: UnitStatement) {
     hstInvoice,
     expenses: s.expense_cents,
     cleaningBill: s.cleaning_bill_cents || 0,
+    missedBilled,
+    hstBilled: s.billed_hst_cents || 0,
     net: s.net_after_hst_invoice_cents,
     lines,
   };
@@ -156,7 +161,7 @@ function sumParts(units: Unit[]): Parts {
  * Proves the report adds up before it can be sent. Problems block sending; warnings are shown
  * to the partners only.
  */
-export function reportTieOut(st: OwnerStatement): TieOut {
+export function reportTieOut(st: Pick<OwnerStatement, "units" | "net_after_hst_invoice_cents">): TieOut {
   const problems: string[] = [];
   const warnings: string[] = [];
   let net = 0;
@@ -192,9 +197,6 @@ export function reportTieOut(st: OwnerStatement): TieOut {
     }
     if (isGrowth(s.plan) && s.benchmark_cents == null) {
       problems.push(`${u.property_name}: growth plan with no benchmark set for this month.`);
-    }
-    if (s.cleaning_missed_count > 0 && s.bill_missed_cleaning) {
-      warnings.push(`${u.property_name}: “bill missed cleaning” is on, but the statement net does not include it.`);
     }
   }
   if (net !== st.net_after_hst_invoice_cents) {
@@ -252,6 +254,10 @@ export function renderMonthlyReportHtml(data: MonthlyReportData): { html: string
   const units = st.units;
   const multi = units.length > 1;
   const tie = reportTieOut(st);
+  if (data.invoice.problems.length) {
+    tie.problems.push(...data.invoice.problems);
+    tie.ok = false;
+  }
   const T = sumParts(units);
   const month = monthShort(st.year_month);
   const asOf = longDate(
@@ -265,37 +271,28 @@ export function renderMonthlyReportHtml(data: MonthlyReportData): { html: string
   const expenses = units.flatMap((u) => (u.statement.expenses ?? []).map((e) => ({ ...e, property_name: u.property_name })));
   const staysCount = units.reduce((n, u) => n + (u.statement.stays?.length ?? 0), 0);
   const nights = st.nights_booked;
-  const charged = T.management + T.growth + T.essentials + T.hstCohost + T.hstInvoice + T.expenses + T.cleaningBill;
   const growthUnits = units.filter((u) => isGrowth(u.statement.plan));
   const allEssentials = units.length > 0 && units.every((u) => isEssentials(u.statement.plan));
-  const allCohost = units.every((u) => u.statement.hst_mode === "cohost");
-  const anyInvoice = units.some((u) => u.statement.hst_mode === "invoice");
   const pages: Page[] = [];
 
   /* ---- 1 Summary */
-  const oweRows: Array<[string, number]> = [];
-  if (T.management) oweRows.push(["MRG management fee", T.management]);
-  if (T.growth) oweRows.push(["Growth fee", T.growth]);
-  if (T.essentials) oweRows.push(["Managed Essentials fee", T.essentials]);
-  if (T.hstCohost + T.hstInvoice) oweRows.push(["HST on MRG’s fees", T.hstCohost + T.hstInvoice]);
-  if (T.cleaningBill) oweRows.push(["Cleaning billed", T.cleaningBill]);
-  if (T.expenses) oweRows.push(["Expenses", T.expenses]);
-  const oweHow = [
-    T.hstCohost > 0
-      ? allCohost
-        ? "MRG’s fees and HST were taken from your Airbnb payouts as co-host."
-        : "Where MRG is co-host, its fees and HST were taken from your Airbnb payouts."
-      : "",
-    anyInvoice && T.hstInvoice > 0 ? "HST on MRG’s fees is billed on your invoice." : "",
-    T.expenses > 0 ? "Each expense is listed with its receipt on page 4." : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const oweHtml = charged
-    ? `<section class="owe"><h3>Charged by MRG this month</h3><p class="oh">${money(charged)}</p>${oweRows
-        .map(([l, v]) => `<p class="ol" style="display:flex;justify-content:space-between;font-weight:500"><span>${esc(l)}</span><span>${money(v)}</span></p>`)
-        .join("")}${oweHow ? `<p class="os">${esc(oweHow)}</p>` : ""}</section>`
-    : `<section class="owe ok"><h3>Charged by MRG this month</h3><p class="oh">Nothing this month</p><p class="os">There were no MRG fees or expenses in ${esc(month)}.</p></section>`;
+  const inv = data.invoice;
+  const allAuto = units.every((u) => u.statement.payment_method !== "invoice");
+  const covers = [
+    T.management && !allAuto ? "MRG’s fees" : T.growth || T.essentials ? "MRG’s fees" : "",
+    T.hstInvoice + T.hstBilled > 0 ? "HST" : "",
+    T.cleaningBill + T.missedBilled > 0 ? "cleaning" : "",
+    T.expenses > 0 ? "the expenses on page 4" : "",
+  ].filter(Boolean);
+  const coversText = covers.length > 1 ? `${covers.slice(0, -1).join(", ")} and ${covers[covers.length - 1]}` : covers[0] || "";
+  const oweHtml =
+    inv.kind === "invoice"
+      ? `<section class="owe ${allAuto ? "bal" : ""}"><h3>What you owe</h3><p class="oh">${allAuto ? "Balance owed " : ""}${money(inv.total_cents)} · invoice attached</p>${
+          inv.doc_number || inv.due ? `<p class="ol">${inv.doc_number ? `Invoice #${esc(inv.doc_number)}` : "Invoice"}${inv.due ? ` · due ${esc(inv.due)}` : ""}</p>` : ""
+        }<p class="os">${allAuto && T.management ? "MRG’s co-host share was taken from your Airbnb payouts. " : ""}QuickBooks sends the invoice with this report. It covers ${esc(coversText)}.</p></section>`
+      : `<section class="owe ok"><h3>What you owe</h3><p class="oh">Nothing is owed.</p><p class="os">${
+          T.management + T.hstCohost > 0 ? "MRG’s fees and HST were already taken from your Airbnb payouts." : `There were no MRG fees or expenses in ${esc(month)}.`
+        }</p></section>`;
 
   let growthHtml = "";
   if (growthUnits.length) {
@@ -369,8 +366,17 @@ ${allEssentials ? `<p class="note">Managed Essentials is a flat monthly fee. The
   }
   const missed = units.reduce((n, u) => n + (u.statement.bill_missed_cleaning ? 0 : u.statement.cleaning_missed_cents || 0), 0);
   if (missed) row("Cleaning not charged to guest", `MRG covered ${money(missed)} · never billed to you`, "$0.00", "info");
+  if (T.missedBilled) row("Cleaning not charged to guest", "MRG paid the cleaner · billed on your invoice", minus(T.missedBilled));
   if (T.hstCohost) row("HST on MRG fees", "Taken from your payouts with MRG’s co-host share", minus(T.hstCohost));
-  if (T.hstInvoice) row("HST on MRG fees", "Billed on your invoice", minus(T.hstInvoice));
+  if (T.hstInvoice) row("HST on MRG’s charges", "13% · billed on your invoice", minus(T.hstInvoice));
+  if (T.hstBilled) {
+    const on = [
+      units.some((u) => u.statement.hst_mode === "cohost" && (u.statement.growth_fee_cents || 0) > 0) ? "the growth fee" : "",
+      units.some((u) => u.statement.hst_mode === "cohost" && isEssentials(u.statement.plan) && u.statement.mrg_commission_cents > 0) ? "Essentials" : "",
+      units.some((u) => u.statement.hst_mode === "cohost" && (u.statement.cleaning_bill_cents || 0) + (u.statement.cleaning_missed_billed_cents || 0) > 0) ? "cleaning" : "",
+    ].filter(Boolean);
+    row("HST billed on your invoice", `13% on ${on.length > 1 ? `${on.slice(0, -1).join(", ")} and ${on[on.length - 1]}` : on[0] || "MRG’s charges"}`, minus(T.hstBilled));
+  }
   row("Expenses charged to you", `${plural(expenses.length, "item")} · page 4`, minus(T.expenses));
   row("Net to you", "Same as page 1", money(st.net_after_hst_invoice_cents), "tot");
 

@@ -91,6 +91,8 @@ export function openToken(sealed: string): string {
 export type QboDefaults = {
   items?: Partial<Record<InvoiceLineKey, string>>;
   tax_code?: string;
+  /** Tax code for lines with no HST (owner expenses, the Airbnb-paid credit). */
+  tax_code_exempt?: string;
   term?: string;
 };
 
@@ -101,6 +103,8 @@ export const INVOICE_LINES = [
   ["essentials", "Essentials flat fee"],
   ["cleaning", "Cleaning"],
   ["launch", "Launch Package"],
+  ["expenses", "Owner expenses"],
+  ["withheld", "Paid through Airbnb"],
 ] as const;
 export type InvoiceLineKey = (typeof INVOICE_LINES)[number][0];
 
@@ -390,6 +394,8 @@ export async function saveDefaults(input: QboDefaults): Promise<QboDefaults> {
   const clean: QboDefaults = {
     items,
     tax_code: typeof input.tax_code === "string" && /^[\w-]{1,20}$/.test(input.tax_code) ? input.tax_code : undefined,
+    tax_code_exempt:
+      typeof input.tax_code_exempt === "string" && /^[\w-]{1,20}$/.test(input.tax_code_exempt) ? input.tax_code_exempt : undefined,
     term: typeof input.term === "string" && /^\d{1,20}$/.test(input.term) ? input.term : undefined,
   };
   const { error } = await db().from("qbo_connection").update({ defaults: clean, updated_at: new Date().toISOString() }).eq("id", 1);

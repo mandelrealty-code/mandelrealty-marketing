@@ -127,6 +127,12 @@ export type MonthStatement = {
   cleaning_missed_cents: number;
   /** Billing card switch: add the missed cleans to this month's owner statement. */
   bill_missed_cleaning: boolean;
+  /** Missed cleans billed to the owner this month (switch on, MRG cleaning only). Taken off net_to_host. */
+  cleaning_missed_billed_cents: number;
+  /** HST billed on the month-end invoice beyond hst_cents: growth fee (co-host HST mode) + billed cleaning. Taken off net. */
+  billed_hst_cents: number;
+  /** auto_deduction: Airbnb pays MRG its co-host share; invoice: owner gets the full payout and MRG invoices. */
+  payment_method: "auto_deduction" | "invoice";
   /** Reservation codes ticked as matching Airbnb on the Billing card. */
   checked_codes: string[];
   last_synced_at: string | null;
@@ -438,6 +444,9 @@ export async function setBillingMonthCheck(
   return next;
 }
 
+/** Ontario HST on what MRG invoices (fees, cleaning). */
+export const INVOICE_HST_BPS = 1300;
+
 export async function buildMonthStatement(
   propertyId: string,
   yearMonth: string,
@@ -642,13 +651,34 @@ export async function buildMonthStatement(
   }
   // MRG keeps the guest cleaning fee, but some guests weren't charged one: MRG covers those cleans (never billed to the owner).
   const missedCents = cleaningRate * missedCount;
+  // Partners chose (2026-12-08): when the Billing card switch is on, the missed cleans are billed to the owner
+  // as their own line, and the net goes down by the same amount so the report and the invoice match.
+  const missedBilled = check.bill_missed_cleaning && cleaningMode === "mrg" ? missedCents : 0;
+  if (missedBilled > 0) {
+    lines.push({
+      kind: "expense",
+      label: "Cleaning not charged to guest",
+      amount_cents: -missedBilled,
+      meta: `${missedCount} stay${missedCount === 1 ? "" : "s"} × ${moneyLabel(cleaningRate)}`,
+    });
+  }
 
+  // HST on the month-end invoice (partners, 2026-12-08), rounded once per property the way QuickBooks does:
+  // - invoice HST mode: 13% on all MRG fees + cleaning MRG bills (replaces the per-stay sum).
+  // - co-host HST mode: Airbnb withholds HST on the base fee only, so the invoice adds 13% on the growth fee
+  //   Essentials, and billed cleaning (per-turnover cleaning, missed cleans). Taken off the net so report = invoice.
+  let billedHst = 0;
+  if (hstMode === "invoice") {
+    hstTotal = Math.round(((mrgTotal + cleaningBill + missedBilled) * hstBps) / 10000);
+  } else {
+    billedHst = Math.round(((growthFee + essentialsFee + cleaningBill + missedBilled) * INVOICE_HST_BPS) / 10000);
+  }
   const mrgCleaning = keeper === "mrg" ? cleaningTotal : 0;
   const hostCleaningTotal = keeper === "host" ? cleaningTotal : 0;
   const cohostHstTotal = hstMode === "cohost" ? hstTotal : 0;
   const mrgTake = mrgTotal + cohostHstTotal;
   const netToHost =
-    baseTotal - mrgTotal - cohostHstTotal + hostCleaningTotal - expenseTotal - cleaningBill;
+    baseTotal - mrgTotal - cohostHstTotal + hostCleaningTotal - expenseTotal - cleaningBill - missedBilled - billedHst;
   const netAfterInvoice =
     hstMode === "invoice" ? netToHost - hstTotal : netToHost;
 
@@ -698,6 +728,9 @@ export async function buildMonthStatement(
     cleaning_missed_count: missedCount,
     cleaning_missed_cents: missedCents,
     bill_missed_cleaning: check.bill_missed_cleaning,
+    cleaning_missed_billed_cents: missedBilled,
+    billed_hst_cents: billedHst,
+    payment_method: detail.payment_method === "invoice" ? "invoice" : "auto_deduction",
     checked_codes: check.checked_codes,
     last_synced_at: lastSynced,
     reservations,

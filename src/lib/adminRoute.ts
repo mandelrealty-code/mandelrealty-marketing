@@ -33,6 +33,8 @@ export type AdminRoute = {
   reviewJobId: string | null;
   employeeId: string | null;
   sopSlug?: string | null;
+  /** Revenue → Month end (/ops/month/end). */
+  monthEnd?: boolean;
 };
 
 const CRM_TABS: CrmTab[] = ["contacts", "knowledge", "welcome", "settings"];
@@ -141,6 +143,9 @@ export function parseAdminRoute(
         clientEdit: parts[3] === "edit",
       };
     }
+    if (parts[1] === "month" && parts[2] === "end") {
+      return { ...base, opsTab: "month", monthEnd: true };
+    }
     if (parts[1] === "month" && parts[2] === "hst" && parts[3]) {
       return { ...base, opsTab: "month", hstClientId: parts[3] };
     }
@@ -187,6 +192,7 @@ export function adminPath(route: AdminRoute): string {
     return route.clientEdit ? `${base}/edit` : base;
   }
   if (route.hstClientId) return `/ops/month/hst/${encodeURIComponent(route.hstClientId)}`;
+  if (route.opsTab === "month" && route.monthEnd) return "/ops/month/end";
 
   if (route.reviewJobId) return `/ops/reviews/${encodeURIComponent(route.reviewJobId)}`;
   if (route.employeeId) return `/ops/employees/${encodeURIComponent(route.employeeId)}`;

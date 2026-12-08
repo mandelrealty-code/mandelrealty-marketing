@@ -3,9 +3,9 @@
  * Read-only. Nothing here sends, emails or invoices anything.
  */
 import { getSupabaseAdmin } from "../supabase.js";
-import { buildOwnerStatement } from "./ownerStatement.js";
-import { buildMonthPortfolio } from "./statementMath.js";
+import { buildOwnerStatement, memoPortfolio, type PortfolioMemo } from "./ownerStatement.js";
 import { REPORT_LOGO } from "./reportLogo.js";
+import { buildMonthEndInvoice, type MonthEndInvoice } from "./monthEndInvoice.js";
 import {
   renderMonthlyReportHtml,
   type MonthlyReportData,
@@ -27,9 +27,9 @@ function monthTitle(yearMonth: string): string {
 }
 
 /** Accommodation + owner net (after invoice HST) for one past month, same basis as the report. */
-async function pastMonth(clientId: string, ym: string): Promise<{ accommodation: number; net: number; stays: number } | null> {
+async function pastMonth(memo: PortfolioMemo, clientId: string, ym: string): Promise<{ accommodation: number; net: number; stays: number } | null> {
   try {
-    const p = await buildMonthPortfolio(ym, { clientId });
+    const p = await memoPortfolio(memo, clientId, ym);
     const linked = p.units.filter((u) => u.linked && u.active !== false);
     if (!linked.length) return null;
     return {
@@ -61,15 +61,17 @@ async function receiptLinks(ids: Array<{ id: string; path?: string | null; mime?
 export async function buildMonthlyReport(
   clientId: string,
   yearMonth: string,
-): Promise<{ html: string; tie: TieOut; pages: number; data: MonthlyReportData }> {
-  const statement = await buildOwnerStatement(clientId, yearMonth);
-
+  opts?: { doc_number?: string | null; due?: string | null },
+): Promise<{ html: string; tie: TieOut; pages: number; data: MonthlyReportData; invoice: MonthEndInvoice }> {
+  // One set of month builds shared by the statement (prior month, YTD) and the chart.
+  const memo: PortfolioMemo = new Map();
   // 11 prior months for the chart, plus the same month last year for the comparison.
   const pastKeys = Array.from({ length: 11 }, (_, i) => shiftYearMonth(yearMonth, i - 11));
   const lastYearKey = shiftYearMonth(yearMonth, -12);
-  const [past, lastYear] = await Promise.all([
-    Promise.all(pastKeys.map((k) => pastMonth(clientId, k))),
-    pastMonth(clientId, lastYearKey),
+  const [statement, past, lastYear] = await Promise.all([
+    buildOwnerStatement(clientId, yearMonth, { memo }),
+    Promise.all(pastKeys.map((k) => pastMonth(memo, clientId, k))),
+    pastMonth(memo, clientId, lastYearKey),
   ]);
   const history: MonthlyReportHistoryPoint[] = [
     ...pastKeys.map((k, i) => ({ year_month: k, accommodation_cents: past[i]?.accommodation ?? null })),
@@ -87,6 +89,7 @@ export async function buildMonthlyReport(
     expenseRows.map((e) => ({ id: e.id, path: e.receipt_storage_path, mime: e.receipt_mime })),
   );
 
+  const invoice = buildMonthEndInvoice(statement);
   const data: MonthlyReportData = {
     statement,
     history,
@@ -96,7 +99,8 @@ export async function buildMonthlyReport(
     receipts,
     logo: REPORT_LOGO,
     phone_display: PHONE_DISPLAY,
+    invoice: { kind: invoice.kind, total_cents: invoice.total_cents, doc_number: opts?.doc_number ?? null, due: opts?.due ?? null, problems: invoice.problems },
   };
   const out = renderMonthlyReportHtml(data);
-  return { ...out, data };
+  return { ...out, data, invoice };
 }

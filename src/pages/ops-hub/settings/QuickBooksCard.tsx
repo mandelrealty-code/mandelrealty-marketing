@@ -13,10 +13,12 @@ const LINES = [
   ["essentials", "Essentials flat fee"],
   ["cleaning", "Cleaning"],
   ["launch", "Launch Package"],
+  ["expenses", "Owner expenses"],
+  ["withheld", "Paid through Airbnb"],
 ] as const;
 type LineKey = (typeof LINES)[number][0];
 
-type Defaults = { items?: Partial<Record<LineKey, string>>; tax_code?: string; term?: string };
+type Defaults = { items?: Partial<Record<LineKey, string>>; tax_code?: string; tax_code_exempt?: string; term?: string };
 type Status =
   | { state: "no_keys" }
   | { state: "not_connected"; env: string }
@@ -300,6 +302,23 @@ export function QuickBooksCard({
           >
             <option value="">Choose a tax code</option>
             {pick(options?.tax_codes, draft.tax_code).map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="dfr">
+          <label htmlFor="qbp-taxx">No-tax code (expenses)</label>
+          <select
+            className="input"
+            id="qbp-taxx"
+            disabled={disabled}
+            value={draft.tax_code_exempt ?? ""}
+            onChange={(e) => setDraft((d) => ({ ...d, tax_code_exempt: e.target.value || undefined }))}
+          >
+            <option value="">Choose a tax code</option>
+            {pick(options?.tax_codes, draft.tax_code_exempt).map((o) => (
               <option key={o.id} value={o.id}>
                 {o.name}
               </option>

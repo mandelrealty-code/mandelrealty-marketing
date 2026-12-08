@@ -16,7 +16,7 @@ import {
 } from "../qbo/client.js";
 
 /**
- * /api/admin/qbo/{connect|callback|disconnect|status|options|save_defaults|disconnect_now}
+ * /api/admin/qbo/{connect|callback|disconnect|status|options|save_defaults|disconnect_now|customers|link_customer|create_customer|unlink_customer}
  * Partners only (admin session). QuickBooks data handled here never goes to Copilot.
  */
 
@@ -122,6 +122,29 @@ export default async function handleQbo(req: VercelRequest, res: VercelResponse)
     if (req.method === "POST" && op === "save_defaults") {
       const body = (typeof req.body === "object" && req.body ? req.body : {}) as QboDefaults;
       return res.status(200).json({ defaults: await saveDefaults(body) });
+    }
+    // Customers: find, create, link to an admin client. Partners only (checked above).
+    if (req.method === "GET" && op === "customers") {
+      const { searchCustomers } = await import("../qbo/customers.js");
+      return res.status(200).json({ customers: await searchCustomers(String(req.query.q ?? "")) });
+    }
+    if (req.method === "POST" && (op === "link_customer" || op === "create_customer" || op === "unlink_customer")) {
+      const body = (typeof req.body === "object" && req.body ? req.body : {}) as Record<string, unknown>;
+      const clientId = typeof body.client_id === "string" ? body.client_id.trim() : "";
+      if (!/^[0-9a-f-]{36}$/i.test(clientId)) return res.status(400).json({ error: "client_id required." });
+      const c = await import("../qbo/customers.js");
+      if (op === "unlink_customer") {
+        await c.unlinkClient(clientId);
+        return res.status(200).json({ ok: true });
+      }
+      let customerId = typeof body.customer_id === "string" ? body.customer_id.trim() : "";
+      if (op === "create_customer") {
+        const made = await c.createCustomer({ name: String(body.name ?? ""), email: String(body.email ?? "") });
+        customerId = made.id;
+      }
+      if (!customerId) return res.status(400).json({ error: "customer_id required." });
+      const customer = await c.linkClient(clientId, customerId, await partnerFirstName(req));
+      return res.status(200).json({ customer });
     }
     if (req.method === "POST" && op === "disconnect_now") {
       await disconnect();

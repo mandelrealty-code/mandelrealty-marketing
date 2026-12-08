@@ -55,6 +55,7 @@ export function PortfolioView({
   onSyncOne,
   onExport,
   onOpenHst,
+  onOpenMonthEnd,
   onOpenProperty,
   onGoProperties,
   onOpenPnl,
@@ -87,6 +88,7 @@ export function PortfolioView({
   onSyncOne: (unit: PortfolioUnit) => void;
   onExport: () => void;
   onOpenHst: () => void;
+  onOpenMonthEnd: () => void;
   onOpenProperty: (propertyId: string) => void;
   onGoProperties: () => void;
   onOpenPnl: () => void;
@@ -309,6 +311,10 @@ export function PortfolioView({
         </div>
         {strip}
         {banners}
+        <button type="button" className="btn primary" style={{ height: 44, width: "100%", marginBottom: 8 }} onClick={onOpenMonthEnd}>
+          <Icon name="mail" className="i xs" />
+          Month end
+        </button>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
           <button type="button" className="btn sm" style={{ height: 40 }} onClick={onOpenHst}>
             <Icon name="hst" className="i xs" />
@@ -428,6 +434,10 @@ export function PortfolioView({
                 <Icon name="hst" className="i sm" />
                 HST worklist
               </button>
+              <button type="button" className="btn primary" onClick={onOpenMonthEnd}>
+                <Icon name="mail" className="i sm" />
+                Month end
+              </button>
             </>
           )}
           <button
@@ -461,6 +471,10 @@ export function PortfolioView({
             <button type="button" className="btn" onClick={onOpenHst}>
               <Icon name="hst" className="i sm" />
               HST worklist
+            </button>
+            <button type="button" className="btn primary" onClick={onOpenMonthEnd}>
+              <Icon name="mail" className="i sm" />
+              Month end
             </button>
           </div>
         ) : null}
