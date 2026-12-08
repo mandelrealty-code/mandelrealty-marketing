@@ -361,6 +361,15 @@ export function OwnerStatementView({
         </b>
         {phone ? null : <span style={{ flex: 1 }} />}
         {phone ? null : <MonthPicker value={month} onChange={setMonth} disabled={loading} />}
+        <a
+          className="btn"
+          style={phone ? { height: 40 } : undefined}
+          href={`/api/admin/pm?${new URLSearchParams({ resource: "monthly_report", client_id: clientId, month })}`}
+          target="_blank"
+          rel="noopener"
+        >
+          {phone ? "Report" : "Monthly report"}
+        </a>
         <button
           type="button"
           className="btn primary"

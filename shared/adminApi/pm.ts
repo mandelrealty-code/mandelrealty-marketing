@@ -463,6 +463,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(status).json({ error: msg });
         }
       }
+      if (resource === "monthly_report") {
+        // Preview only (partner session). Nothing is sent from here.
+        const yearMonth =
+          typeof req.query.month === "string" && /^\d{4}-\d{2}$/.test(req.query.month)
+            ? req.query.month
+            : previousYearMonth();
+        const clientId =
+          typeof req.query.client_id === "string" ? req.query.client_id.trim() : "";
+        if (!clientId) return res.status(400).json({ error: "client_id required." });
+        const { buildMonthlyReport } = await import("../pm/monthlyReport.js");
+        try {
+          const report = await buildMonthlyReport(clientId, yearMonth);
+          res.setHeader("Cache-Control", "private, no-store");
+          if (req.query.format === "json") {
+            return res.status(200).json({ tie: report.tie, pages: report.pages });
+          }
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          res.setHeader("X-Robots-Tag", "noindex, nofollow");
+          return res.status(200).send(report.html);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Could not build the report.";
+          return res.status(msg.includes("not found") ? 404 : 400).json({ error: msg });
+        }
+      }
       if (resource === "earnings") {
         const propertyId =
           typeof req.query.property_id === "string" ? req.query.property_id.trim() : "";
