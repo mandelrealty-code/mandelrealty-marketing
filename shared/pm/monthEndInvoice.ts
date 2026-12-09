@@ -126,7 +126,7 @@ export function buildMonthEndInvoice(st: InvoiceSource): MonthEndInvoice {
         key: "cleaning",
         description: tag(u, `Cleaning · ${s.cleaning_turnovers} turnover${s.cleaning_turnovers === 1 ? "" : "s"} × ${money(s.cleaning_rate_cents)}`),
         amount_cents: s.cleaning_bill_cents,
-        taxable: true,
+        taxable: s.cleaning_hst !== false,
         property_name: u.property_name,
       });
     }
@@ -135,7 +135,7 @@ export function buildMonthEndInvoice(st: InvoiceSource): MonthEndInvoice {
         key: "cleaning",
         description: tag(u, `Cleaning not charged to guest · ${s.cleaning_missed_count} stay${s.cleaning_missed_count === 1 ? "" : "s"}`),
         amount_cents: s.cleaning_missed_billed_cents,
-        taxable: true,
+        taxable: s.cleaning_hst !== false,
         property_name: u.property_name,
       });
     }

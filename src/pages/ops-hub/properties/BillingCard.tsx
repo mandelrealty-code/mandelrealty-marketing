@@ -123,6 +123,7 @@ type T = {
   cfee: "mrg" | "host";
   cpay: "mrg" | "host";
   rate: string;
+  chst: boolean;
   hm: "cohost" | "invoice";
   hst: string;
   sz: string;
@@ -234,6 +235,7 @@ function termsFrom(p: PropertyDetail, rows: BenchmarkRow[]): T {
     cfee: p.cleaning_fee_keeper === "host" ? "host" : "mrg",
     cpay: p.cleaning_paid_by === "host" ? "host" : "mrg",
     rate: p.cleaning_rate_cents ? String(p.cleaning_rate_cents / 100) : "",
+    chst: p.cleaning_hst !== false,
     hm: p.hst_mode === "invoice" ? "invoice" : "cohost",
     hst: pctS((p.hst_bps ?? 300) / 100),
     sz: SIZES.find((s) => s[2] === pkg)?.[0] ?? "",
@@ -390,6 +392,7 @@ export function BillingCard({
     property.launch_payment ?? "",
     property.cleaning_paid_by ?? "",
     property.cleaning_rate_cents ?? "",
+    property.cleaning_hst ?? "",
     property.hst_mode,
     property.hst_bps,
     property.commission_base_mode,
@@ -832,6 +835,7 @@ export function BillingCard({
         cleaning_fee_keeper: t.cfee,
         cleaning_paid_by: t.cpay,
         cleaning_rate_cents: Math.round(rate * 100),
+        ...(t.chst !== (property.cleaning_hst !== false) ? { cleaning_hst: t.chst } : {}),
         hst_mode: t.hm,
         hst_bps: Math.round(hst * 100),
         cohost_payout_bps: auto && !ess ? r.rate_bps : 0,
@@ -1713,7 +1717,18 @@ export function BillingCard({
                         />
                       </div>
                     </div>
-                    <div />
+                    <div className="bt-f">
+                      <label>HST on cleaning</label>
+                      <Seg
+                        value={t.chst ? "yes" : "no"}
+                        locked={L}
+                        onPick={(v) => set("chst", v === "yes")}
+                        options={[
+                          ["yes", "Charge 13%"],
+                          ["no", "Flat fee, no HST"],
+                        ]}
+                      />
+                    </div>
                   </div>
                   {t.cpay === "mrg" && t.cfee === "host" ? (
                     <div className="bt-amb">

@@ -95,6 +95,7 @@ export type CommissionTerm = {
 export type PropertyDetail = PropertyRow & {
   cleaning_paid_by?: "mrg" | "host";
   cleaning_rate_cents?: number;
+  cleaning_hst?: boolean;
   cohost_payout_bps?: number | null;
   payment_method?: "auto_deduction" | "invoice";
   agreement_start?: string | null;

@@ -61,6 +61,8 @@ export type PmProperty = {
   /** Who pays the cleaner (host = owner keeps their own cleaner). */
   cleaning_paid_by?: "mrg" | "host";
   cleaning_rate_cents?: number;
+  /** Add 13% HST to cleaning billed to the owner (some cleaning companies charge HST, some do not). Default true. */
+  cleaning_hst?: boolean;
   /** Co-host payout % set on Airbnb (withheld automatically). */
   cohost_payout_bps?: number | null;
   payment_method?: "auto_deduction" | "invoice";

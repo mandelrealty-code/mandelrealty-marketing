@@ -60,6 +60,8 @@ export type SaveBillingInput = {
   cleaning_fee_keeper: "mrg" | "host";
   cleaning_paid_by: "mrg" | "host";
   cleaning_rate_cents: number;
+  /** Only sent when changed, so saving works before the SQL has run. */
+  cleaning_hst?: boolean;
   hst_mode: "cohost" | "invoice";
   hst_bps: number;
   cohost_payout_bps: number | null;
@@ -112,6 +114,7 @@ export async function savePropertyBilling(input: SaveBillingInput): Promise<PmPr
     launch_payment: input.launch_payment == null ? null : one(input.launch_payment, LAUNCH_PAYMENTS, "Launch payment"),
     launch_paid_on: input.launch_paid_on ? (isDate(input.launch_paid_on) ? input.launch_paid_on : (() => { throw new Error("Paid on must be YYYY-MM-DD."); })()) : null,
   };
+  if (typeof input.cleaning_hst === "boolean") updates.cleaning_hst = input.cleaning_hst;
   const optDate = (v: unknown, what: string) => (v ? (isDate(v) ? v : (() => { throw new Error(`${what} must be YYYY-MM-DD.`); })()) : null);
   if (input.ess_tier !== undefined) updates.ess_tier = input.ess_tier == null ? null : one(input.ess_tier, ["book", "optimize"] as const, "Essentials tier");
   if (input.ess_commitment !== undefined)

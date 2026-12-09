@@ -122,6 +122,8 @@ export type MonthStatement = {
   /** Who pays the cleaner and who keeps the guest cleaning fee: mrg (MRG keeps fee, pays cleaner), host (host keeps fee, MRG cleans and bills), owner (owner handles cleaning). */
   cleaning_mode: "mrg" | "host" | "owner";
   cleaning_rate_cents: number;
+  /** HST is added to cleaning billed to the owner (false = flat fee, no HST). */
+  cleaning_hst: boolean;
   /** MRG keeps the fee: stays where the guest wasn't charged a cleaning fee (MRG paid the cleaner). */
   cleaning_missed_count: number;
   cleaning_missed_cents: number;
@@ -668,10 +670,12 @@ export async function buildMonthStatement(
   // - co-host HST mode: Airbnb withholds HST on the base fee only, so the invoice adds 13% on the growth fee
   //   Essentials, and billed cleaning (per-turnover cleaning, missed cleans). Taken off the net so report = invoice.
   let billedHst = 0;
+  const cleaningHst = detail.cleaning_hst !== false;
+  const taxableCleaning = cleaningHst ? cleaningBill + missedBilled : 0;
   if (hstMode === "invoice") {
-    hstTotal = Math.round(((mrgTotal + cleaningBill + missedBilled) * hstBps) / 10000);
+    hstTotal = Math.round(((mrgTotal + taxableCleaning) * hstBps) / 10000);
   } else {
-    billedHst = Math.round(((growthFee + essentialsFee + cleaningBill + missedBilled) * INVOICE_HST_BPS) / 10000);
+    billedHst = Math.round(((growthFee + essentialsFee + taxableCleaning) * INVOICE_HST_BPS) / 10000);
   }
   const mrgCleaning = keeper === "mrg" ? cleaningTotal : 0;
   const hostCleaningTotal = keeper === "host" ? cleaningTotal : 0;
@@ -725,6 +729,7 @@ export async function buildMonthStatement(
     cleaning_bill_cents: cleaningBill,
     cleaning_mode: cleaningMode,
     cleaning_rate_cents: cleaningRate,
+    cleaning_hst: cleaningHst,
     cleaning_missed_count: missedCount,
     cleaning_missed_cents: missedCents,
     bill_missed_cleaning: check.bill_missed_cleaning,
