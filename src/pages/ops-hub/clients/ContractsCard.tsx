@@ -54,6 +54,10 @@ export function ContractsCard({
       onError("Choose a PDF or image to upload.");
       return;
     }
+    if (file.size > 3_200_000) {
+      onError(`That file is ${(file.size / 1_000_000).toFixed(1)} MB. Uploads are limited to about 3 MB. Compress the PDF (Preview: File > Export > Quartz Filter > Reduce File Size) and try again.`);
+      return;
+    }
     setBusy(true);
     try {
       const contentBase64 = await fileToBase64(file);
@@ -202,7 +206,7 @@ export function ContractsCard({
                     <div className="meta">
                       {file
                         ? `${file.type || "File"} · ${Math.max(1, Math.round(file.size / 1024))} KB`
-                        : "PDF or image · max 10MB"}
+                        : "PDF or image · max 3MB"}
                     </div>
                   </div>
                   <span className="lnk" style={{ marginLeft: "auto" }}>
