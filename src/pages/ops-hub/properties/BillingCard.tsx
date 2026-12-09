@@ -1182,6 +1182,14 @@ export function BillingCard({
                     Cancel
                   </button>
                 ) : null}
+                <button
+                  type="button"
+                  className="bt-btn bt-pri"
+                  disabled={busy || (!dirty && !pending)}
+                  onClick={() => void save()}
+                >
+                  {busy ? "Saving…" : pending ? "Confirm and save" : "Save"}
+                </button>
               </>
             )}
           </div>
