@@ -186,3 +186,8 @@
 .mrgc .mex .dfr{grid-template-columns:1fr;gap:4px}
 .mrgc .mex .qbc{padding:16px}
 .mrgc .mex .toast{bottom:90px}}
+
+/* Header never shrinks, so the "5 clients · 1 ready…" line can't be squeezed under the filter chips. */
+.mrgc .mex .content > *{flex-shrink:0}
+.mrgc .mex .phead,.mrgc .mex .phead > div{flex-shrink:0;min-height:0;overflow:visible}
+.mrgc .mex .prog{display:block;position:relative;z-index:1;min-height:20px;line-height:1.4;color:var(--ink)}
