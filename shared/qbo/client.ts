@@ -282,6 +282,7 @@ async function qboRequest<T>(method: "GET" | "POST", path: string, body?: unknow
   let res = await send(await accessToken(row));
   if (res.status === 401) res = await send(await accessToken(row, true));
   const tid = res.headers.get("intuit_tid") ?? "";
+  lastTid = tid;
   const data = (await res.json().catch(() => ({}))) as T & Fault;
   if (!res.ok || data.Fault) {
     const e = data.Fault?.Error?.[0];
@@ -291,6 +292,55 @@ async function qboRequest<T>(method: "GET" | "POST", path: string, body?: unknow
     throw new QboError(message, tid, res.status);
   }
   return data;
+}
+
+/** The intuit_tid of the most recent QuickBooks response (kept on a send record so Intuit support can trace it). */
+let lastTid = "";
+export function lastIntuitTid(): string {
+  return lastTid;
+}
+
+/** For calls that aren't plain JSON (file upload, send). `make` builds the request fresh so a 401 retry can resend it. */
+async function qboRawRequest<T>(path: string, make: (token: string) => RequestInit): Promise<T> {
+  const row = await readConnection();
+  if (!row) throw new Error("QuickBooks isn't connected.");
+  const url = `${apiBase(row.env)}/v3/company/${encodeURIComponent(row.realm_id)}${path}${path.includes("?") ? "&" : "?"}minorversion=${MINOR_VERSION}`;
+  let res = await fetch(url, make(await accessToken(row)));
+  if (res.status === 401) res = await fetch(url, make(await accessToken(row, true)));
+  const tid = res.headers.get("intuit_tid") ?? "";
+  lastTid = tid;
+  const data = (await res.json().catch(() => ({}))) as T & Fault;
+  if (!res.ok || data.Fault) {
+    const e = data.Fault?.Error?.[0];
+    const message = e?.Detail || e?.Message || `QuickBooks returned ${res.status}`;
+    await noteError(`${path.split("?")[0]}: ${message}`, tid);
+    if (res.status === 401) throw new QboReauth();
+    throw new QboError(message, tid, res.status);
+  }
+  return data;
+}
+
+/** Attach a PDF to an invoice. IncludeOnSend puts it on the email QuickBooks sends. */
+export function qboAttachPdf(invoiceId: string, filename: string, bytes: Buffer): Promise<unknown> {
+  const meta = {
+    AttachableRef: [{ EntityRef: { type: "Invoice", value: invoiceId }, IncludeOnSend: true }],
+    FileName: filename,
+    ContentType: "application/pdf",
+  };
+  return qboRawRequest("/upload", (token) => {
+    const form = new FormData();
+    form.append("file_metadata_01", new Blob([JSON.stringify(meta)], { type: "application/json" }), "attachment.json");
+    form.append("file_content_01", new Blob([new Uint8Array(bytes)], { type: "application/pdf" }), filename);
+    return { method: "POST", headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, body: form };
+  });
+}
+
+/** QuickBooks emails the invoice (with its attachments) to this address. */
+export function qboSendInvoice(invoiceId: string, to: string): Promise<{ Invoice?: { EmailStatus?: string } }> {
+  return qboRawRequest(`/invoice/${encodeURIComponent(invoiceId)}/send?sendTo=${encodeURIComponent(to)}`, (token) => ({
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "Content-Type": "application/octet-stream" },
+  }));
 }
 
 export function qboGet<T>(path: string): Promise<T> {

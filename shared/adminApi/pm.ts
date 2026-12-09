@@ -811,6 +811,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const body = readBody(req);
       const op = str(body.op);
 
+      if (resource === "month_end" && op === "send") {
+        // The one place month end goes out. Needs the partner's explicit confirm from the confirm sheet.
+        const clientId = str(body.client_id).trim();
+        const yearMonth = str(body.month);
+        if (body.confirm !== true) return res.status(400).json({ error: "Send needs a confirm." });
+        if (!clientId || !/^\d{4}-\d{2}$/.test(yearMonth)) return res.status(400).json({ error: "client_id and month required." });
+        const expect = typeof body.expect_total_cents === "number" ? Math.round(body.expect_total_cents) : NaN;
+        if (!Number.isFinite(expect)) return res.status(400).json({ error: "expect_total_cents required." });
+        let me = "Admin";
+        try {
+          const partner = await loadPartnerFromSessionToken(getSessionFromRequest(req.headers.cookie));
+          me = (partner?.name || "").trim().split(/\s+/)[0] || "Admin";
+        } catch {
+          me = "Admin";
+        }
+        const { sendMonthEnd } = await import("../pm/monthEndSend.js");
+        try {
+          const out = await sendMonthEnd({ clientId, yearMonth, by: me, expectTotalCents: expect });
+          return res.status(200).json({ ok: true, ...out });
+        } catch (err) {
+          return res.status(400).json({ error: err instanceof Error ? err.message : "The send failed." });
+        }
+      }
+
       if (resource === "month_end" && op === "save") {
         // Save email edits or Approve. Never sends anything.
         const clientId = str(body.client_id).trim();

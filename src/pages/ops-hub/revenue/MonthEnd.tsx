@@ -417,6 +417,7 @@ function Drawer({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [picker, setPicker] = useState(r.qbo.needed && connected && !r.qbo.linked);
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -439,8 +440,39 @@ function Drawer({
     }
   };
 
+  // Save the email first so what goes out is exactly what's on the sheet, then open the confirm sheet.
+  const openConfirm = async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      await pmPost("month_end", { op: "save", client_id: r.client_id, month, approve: r.send?.status === "approved", email_to: to, email_subject: subject, email_message: message });
+      setConfirming(true);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn’t save.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const sendNow = async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      await pmPost("month_end", { op: "send", client_id: r.client_id, month, confirm: true, expect_total_cents: r.total_cents });
+      onToast(r.kind === "invoice" ? "Invoice and report sent" : "Report sent");
+      onChanged();
+      onClose();
+    } catch (e) {
+      setConfirming(false);
+      setErr(e instanceof Error ? e.message : "The send failed.");
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const taxable = r.lines.filter((l) => l.taxable).reduce((n, l) => n + l.amount_cents, 0);
   const subtotal = r.lines.reduce((n, l) => n + l.amount_cents, 0);
+  const canSend = !sent && !monthOpen && r.problems.length === 0 && (r.checks.length === 0 || r.send?.status === "approved" || r.send?.status === "failed");
   const canApprove = !sent && !monthOpen && r.problems.length === 0 && r.checks.length > 0 && r.send?.status !== "approved";
 
   return (
@@ -478,6 +510,15 @@ function Drawer({
                 {r.checks.map((p) => (
                   <span key={p}>{p}</span>
                 ))}
+              </div>
+            </div>
+          ) : null}
+          {r.send?.status === "failed" && r.send.error && !err ? (
+            <div className="ban r" style={{ margin: "0 0 14px" }} role="alert">
+              <Icon name="alert" className="i sm" />
+              <div>
+                <b>Last send failed</b>
+                <span>{r.send.error}{r.send.qbo_doc_number ? ` Invoice ${r.send.qbo_doc_number} already exists in QuickBooks and will be reused on retry.` : ""}</span>
               </div>
             </div>
           ) : null}
@@ -625,8 +666,67 @@ function Drawer({
               Approve
             </button>
           ) : null}
+          {canSend ? (
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void openConfirm()}>
+              {r.send?.status === "failed" ? "Retry send" : "Send…"}
+            </button>
+          ) : null}
         </div>
       </aside>
+      {confirming ? (
+        <>
+          <div className="scrim" style={{ zIndex: 60 }} onClick={() => (busy ? undefined : setConfirming(false))} />
+          <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="me-cf">
+            <div className="shh">
+              <h2 id="me-cf">Confirm send · {r.name}</h2>
+              <p>Nothing has gone out yet. Pressing Send now emails the client.</p>
+            </div>
+            <div className="shb">
+              <ul className="sl">
+                <li>
+                  <span>To</span>
+                  <b>{to}</b>
+                </li>
+                <li>
+                  <span>From</span>
+                  <b>{rep ? "Mandel Realty Group (host@mandelrealtygroup.com)" : "QuickBooks, for Mandel Realty Group"}</b>
+                </li>
+                <li>
+                  <span>Subject</span>
+                  <b>{subject}</b>
+                </li>
+                <li>
+                  <span>Goes out</span>
+                  <b>{rep ? "Report PDF only · nothing owed" : `Invoice ${money(r.total_cents)} + report PDF attached`}</b>
+                </li>
+                {!rep ? (
+                  <li>
+                    <span>QuickBooks</span>
+                    <b>
+                      Creates a new invoice for {r.qbo.customer_name || "the linked customer"}
+                      <small>{r.lines.length} line{r.lines.length === 1 ? "" : "s"} · HST {money(r.hst_cents)} · total {money(r.total_cents)}</small>
+                    </b>
+                  </li>
+                ) : null}
+              </ul>
+              {!rep ? (
+                <p className="meta" style={{ marginTop: 10 }}>
+                  QuickBooks sends its standard invoice email with the report attached, so your message text above is not used for invoices.
+                </p>
+              ) : null}
+            </div>
+            <div className="dft">
+              <button type="button" className="btn ghost" disabled={busy} onClick={() => setConfirming(false)}>
+                Cancel
+              </button>
+              <span className="sp" />
+              <button type="button" className="btn primary" disabled={busy} onClick={() => void sendNow()}>
+                {busy ? "Sending… this takes about a minute" : rep ? "Send report" : "Send invoice + report"}
+              </button>
+            </div>
+          </div>
+        </>
+      ) : null}
     </>
   );
 }
