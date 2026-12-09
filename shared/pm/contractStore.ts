@@ -68,10 +68,17 @@ export async function listContracts(input: {
   property_id?: string;
 }): Promise<PmContract[]> {
   const parity = opsContracts(input.client_id);
-  if (parity) return input.property_id ? parity.filter((row) => row.property_id === input.property_id) : parity;
+  if (parity) {
+    if (!input.property_id) return parity;
+    // A client's own contract (no property chosen) also shows on that client's properties.
+    return parity.filter((row) => row.property_id === input.property_id || (Boolean(input.client_id) && !row.property_id));
+  }
   let q = db().from("pm_contracts").select("*").order("created_at", { ascending: false });
   if (input.client_id) q = q.eq("client_id", input.client_id);
-  if (input.property_id) q = q.eq("property_id", input.property_id);
+  if (input.property_id) {
+    // On a client's property: this property's contracts plus the client's own contracts not tied to a property.
+    q = input.client_id ? q.or(`property_id.eq.${input.property_id},property_id.is.null`) : q.eq("property_id", input.property_id);
+  }
   const { data, error } = await q;
   if (error) throw error;
   return (data ?? []) as PmContract[];
