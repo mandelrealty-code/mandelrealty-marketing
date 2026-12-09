@@ -1337,7 +1337,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             | { filename: string; mime: string; buffer: Buffer }
             | null = null;
           const receiptB64 = str(body.receipt_base64);
-          if (receiptB64) {
+          const receiptPath = str(body.receipt_uploaded_path);
+          if (receiptPath) {
+            const { takeIncomingUpload } = await import("../pm/contractStore.js");
+            receipt = {
+              filename: str(body.receipt_filename) || "receipt.pdf",
+              mime: str(body.receipt_mime) || "application/pdf",
+              buffer: await takeIncomingUpload(receiptPath),
+            };
+          } else if (receiptB64) {
             if (receiptB64.length > 14_000_000) {
               return res.status(400).json({ error: "Receipt too large (max ~10MB)." });
             }

@@ -3,6 +3,7 @@ import { pmGet, pmPost } from "../../clients/api";
 import { formatDisplayDate, todayInputValue } from "../../clients/format";
 import { Icon } from "./icons";
 import { ConfirmModal, fileToBase64 } from "./uiBits";
+import { putToSignedUrl } from "../../../lib/directUpload";
 
 type Contract = {
   id: string;
@@ -12,23 +13,6 @@ type Contract = {
   status: string;
   created_at: string;
 };
-
-function putToSignedUrl(url: string, file: File, onProgress: (pct: number) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const form = new FormData();
-    form.append("cacheControl", "3600");
-    form.append("", file);
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", url);
-    xhr.setRequestHeader("x-upsert", "false");
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
-    };
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Upload was rejected. Try again.")));
-    xhr.onerror = () => reject(new Error("Upload was interrupted. Check your connection and try again."));
-    xhr.send(form);
-  });
-}
 
 export function ContractsCard({
   clientId,

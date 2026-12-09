@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pmGet, pmPost, rateLabel, takeRateLabel } from "./api";
+import { uploadDirect } from "../../lib/directUpload";
 import { todayInputValue } from "./format";
 import { FieldLabel, GoldButton, MonthPicker, TextInput } from "./ui";
 
@@ -236,7 +237,9 @@ export function EarningsPanel({
         note: expenseForm.note.trim(),
       };
       if (receiptFile) {
-        payload.receipt_base64 = await fileToBase64(receiptFile);
+        const uploaded = await uploadDirect(receiptFile);
+        if (uploaded) payload.receipt_uploaded_path = uploaded;
+        else payload.receipt_base64 = await fileToBase64(receiptFile);
         payload.receipt_filename = receiptFile.name;
         payload.receipt_mime = receiptFile.type || "application/pdf";
       }
