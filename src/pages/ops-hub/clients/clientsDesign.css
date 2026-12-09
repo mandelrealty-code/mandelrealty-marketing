@@ -40,6 +40,10 @@
 .mrgc .pbody > .hub-pane{flex:1;min-height:0}
 /* Phone: pin the shell to the screen so the bottom nav stays at the bottom and each page scrolls inside it. */
 .mrgc.is-phone .phn{height:100dvh;overflow:hidden}
+/* Phone: OPS pages (Settings, Clients, Properties, Revenue, Team, SOPs) put their cards straight inside the embed,
+   so the embed itself must scroll — and its children must not shrink to fit, or long pages get cut off. */
+.mrgc.is-phone.hub-embed{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.mrgc.is-phone.hub-embed > *{flex-shrink:0}
 /* CRM, Onboarding and Copilot pad their own pages, so the phone body adds none around them. */
 .mrgc.is-phone .pbody:has(> .hub-pane-engine:not(.hub-pane-off)){padding:0}
 .mrgc *,.mrgc *::before,.mrgc *::after{box-sizing:border-box}
