@@ -430,9 +430,9 @@ function Drawer({
     setErr("");
     try {
       await pmPost("month_end", { op: "save", client_id: r.client_id, month, approve, email_to: to, email_subject: subject, email_message: message });
-      onToast(approve ? "Approved" : "Draft saved");
+      // Approve only marks the checks as looked at. Stay open so the Send… button is right there.
+      onToast(approve ? "Approved. Press Send… to email it." : "Draft saved");
       onChanged();
-      if (approve) onClose();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Couldn’t save.");
     } finally {
