@@ -52,6 +52,18 @@ export function shortDeal(unit: PortfolioUnit): string | null {
   return `${pctLabel(unit.rate_bps)} · HST ${unit.hst_mode === "invoice" ? "invoice" : "cohost"}`;
 }
 
+const PLAN_LABEL: Record<string, string> = {
+  standard: "Standard",
+  full_service: "Full Service",
+  aligned_growth: "Aligned Growth",
+  confidence_partner: "Confidence Partner",
+  managed_essentials: "Managed Essentials",
+  custom: "Custom",
+};
+export function planLabel(unit: PortfolioUnit): string {
+  return unit.plan ? PLAN_LABEL[unit.plan] || unit.plan : "";
+}
+
 export function DealShort({ unit }: { unit: PortfolioUnit }) {
   const label = shortDeal(unit);
   return label ? <span className="deal">{label}</span> : <span className="gapchip">No billing terms</span>;

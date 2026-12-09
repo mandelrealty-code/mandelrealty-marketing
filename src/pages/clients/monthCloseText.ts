@@ -13,6 +13,7 @@ export type PortfolioUnit = {
   client_id: string;
   client_name: string;
   linked: boolean;
+  plan?: string | null;
   rate_bps?: number | null;
   commission_base_mode?: "nightly" | "nightly_minus_host_fee";
   cleaning_fee_keeper?: "mrg" | "host";

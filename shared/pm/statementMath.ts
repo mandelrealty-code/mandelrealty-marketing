@@ -754,6 +754,8 @@ export type PortfolioUnitRow = {
   client_name: string;
   linked: boolean;
   active: boolean;
+  /** Billing plan key in effect (standard, full_service, ...); null when not linked. */
+  plan: string | null;
   /** Current management commission (bps). */
   rate_bps: number | null;
   commission_base_mode: "nightly" | "nightly_minus_host_fee";
@@ -850,6 +852,7 @@ export async function buildMonthPortfolio(
         client_name: p.client_name,
         linked: false,
         active: true,
+        plan: null,
         rate_bps: p.current_rate_bps ?? null,
         commission_base_mode: normalizeCommissionBaseMode(p.commission_base_mode),
         cleaning_fee_keeper: p.cleaning_fee_keeper === "host" ? "host" : "mrg",
@@ -907,6 +910,7 @@ export async function buildMonthPortfolio(
       client_name: p.client_name,
       linked: true,
       active: true,
+      plan: statement.plan,
       rate_bps: statement.rate_bps_used,
       commission_base_mode: statement.commission_base_mode,
       cleaning_fee_keeper: statement.cleaning_fee_keeper,

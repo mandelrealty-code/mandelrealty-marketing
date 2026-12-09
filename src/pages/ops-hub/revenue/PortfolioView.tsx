@@ -3,11 +3,12 @@ import type { CompanyMonthPnl } from "../../clients/CompanyPnl";
 import { moneyExact, unitMrgTake, type MonthPortfolio, type PortfolioUnit } from "../../clients/monthCloseText";
 import { Icon } from "../clients/icons";
 import { ErrorBanner, MonthPicker, formatHeadDate } from "../clients/uiBits";
-import { SpanBtn, formatListingName } from "../properties/propertyBits";
+import { formatListingName } from "../properties/propertyBits";
 import { CompanyStripCard } from "./CompanyStripCard";
 import {
   DealShort,
   RIcon,
+  planLabel,
   Spinner,
   SyncChip,
   needsAttention,
@@ -43,8 +44,6 @@ export function PortfolioView({
   onDismissError,
   onRetryLoad,
   filter,
-  onFilter,
-  counts,
   units,
   syncing,
   syncProgress,
@@ -316,6 +315,10 @@ export function PortfolioView({
           Month end
         </button>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
+          <button type="button" className="btn sm" style={{ height: 40 }} onClick={onOpenPnl}>
+            <RIcon name="chart" className="i xs" />
+            Company P&amp;L
+          </button>
           <button type="button" className="btn sm" style={{ height: 40 }} onClick={onOpenHst}>
             <Icon name="hst" className="i xs" />
             HST worklist
@@ -329,23 +332,6 @@ export function PortfolioView({
           emptyFleet
         ) : (
           <>
-            <div className="pfilters" style={{ overflowX: "auto" }}>
-              {FILTERS.map((f) => (
-                <SpanBtn key={f.id} on={filter === f.id} onClick={() => onFilter(f.id)}>
-                  {f.label}{" "}
-                  <span
-                    className="count"
-                    style={
-                      filter === f.id
-                        ? { background: "rgb(255 255 255 / .18)", color: "#fff", borderColor: "transparent" }
-                        : undefined
-                    }
-                  >
-                    {counts[f.id]}
-                  </span>
-                </SpanBtn>
-              ))}
-            </div>
             {showSkeleton
               ? [0, 1].map((i) => (
                   <div key={i} className="ucard">
@@ -382,6 +368,7 @@ export function PortfolioView({
                           {u.client_name}
                         </span>
                         <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6, flexWrap: "wrap" }}>
+                          {planLabel(u) ? <span className="deal">{planLabel(u)}</span> : null}
                           <DealShort unit={u} />
                           <SyncChip kind={st.kind} row />
                           {st.meta ? <span className="meta">{st.meta}</span> : null}
@@ -426,6 +413,10 @@ export function PortfolioView({
         <div className="headacts">
           {mid ? null : (
             <>
+              <button type="button" className="btn" onClick={onOpenPnl}>
+                <RIcon name="chart" className="i sm" />
+                Company P&amp;L
+              </button>
               <button type="button" className="btn" disabled={!portfolio} onClick={onExport}>
                 <RIcon name="csv" className="i sm" />
                 Export CSV
@@ -464,6 +455,10 @@ export function PortfolioView({
         {strip}
         {mid ? (
           <div className="rev-actions">
+            <button type="button" className="btn" onClick={onOpenPnl}>
+              <RIcon name="chart" className="i sm" />
+              Company P&amp;L
+            </button>
             <button type="button" className="btn" disabled={!portfolio} onClick={onExport}>
               <RIcon name="csv" className="i sm" />
               Export CSV
@@ -481,15 +476,6 @@ export function PortfolioView({
         {noUnits ? (error ? banners[0] : null) : banners}
         <div className="sbar">
           <MonthPicker value={month} onChange={onMonth} disabled={syncing} />
-          {noUnits ? null : (
-            <div className="chipseg">
-              {FILTERS.map((f) => (
-                <SpanBtn key={f.id} on={filter === f.id} onClick={() => onFilter(f.id)}>
-                  {f.label} <span className="count">{counts[f.id]}</span>
-                </SpanBtn>
-              ))}
-            </div>
-          )}
         </div>
         {noUnits ? (
           emptyFleet
@@ -502,6 +488,7 @@ export function PortfolioView({
                 <thead>
                   <tr>
                     <th>Unit</th>
+                    <th>Plan</th>
                     <th className="col-deal">Deal</th>
                     <th className="col-sync">Sync</th>
                     <th className="r">Net to host</th>
@@ -518,6 +505,9 @@ export function PortfolioView({
                           <td>
                             <span className="skel" style={{ width: 150, marginBottom: 6 }} />
                             <span className="skel" style={{ width: 100, height: 10 }} />
+                          </td>
+                          <td>
+                            <span className="skel" style={{ width: 80, height: 22, borderRadius: 99 }} />
                           </td>
                           <td className="col-deal">
                             <span className="skel" style={{ width: 110, height: 22, borderRadius: 99 }} />
@@ -555,6 +545,7 @@ export function PortfolioView({
                                 </div>
                               ) : null}
                             </td>
+                            <td>{planLabel(u) ? <span className="deal">{planLabel(u)}</span> : <span className="meta">–</span>}</td>
                             <td className="col-deal">
                               <DealShort unit={u} />
                             </td>
