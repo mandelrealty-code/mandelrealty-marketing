@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { LOGO } from "./logo";
 import { Icon, type IconName } from "./icons";
 import { OPS_SB_KEY } from "./hubNav";
+import { CommandPalette } from "./CommandPalette";
 
 type NavItem = { id: string; icon: IconName; label: string };
 type NavGroup = { title: string | null; items: NavItem[] };
@@ -74,6 +75,18 @@ export function HubShell({
   fab?: { label: string; onClick: () => void } | null;
 }) {
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [jumpOpen, setJumpOpen] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setJumpOpen((v) => !v);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     try {
@@ -91,11 +104,12 @@ export function HubShell({
             <img src={LOGO} alt="" width={30} height={30} />
             <b>Mandel Realty</b>
           </div>
-          <span className="iconbtn" aria-hidden>
+          <button type="button" className="iconbtn" aria-label="Jump to" onClick={() => setJumpOpen(true)}>
             <Icon name="search" />
-          </span>
+          </button>
         </div>
         <div className="pbody">{children}</div>
+        <CommandPalette open={jumpOpen} onClose={() => setJumpOpen(false)} />
         {fab ? (
           <button type="button" className="fab" onClick={fab.onClick}>
             <Icon name="plus" />
@@ -140,9 +154,7 @@ export function HubShell({
           type="button"
           className="jump"
           title={`Jump to… (${isMac ? "⌘K" : "Ctrl K"})`}
-          onClick={() =>
-            document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: isMac, ctrlKey: !isMac, bubbles: true }))
-          }
+          onClick={() => setJumpOpen(true)}
         >
           <Icon name="search" className="i sm" />
           <span>Jump to…</span>
@@ -186,6 +198,7 @@ export function HubShell({
         </div>
       </aside>
       <main className="main">{children}</main>
+      <CommandPalette open={jumpOpen} onClose={() => setJumpOpen(false)} />
     </div>
   );
 }
