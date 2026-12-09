@@ -27,6 +27,7 @@ import {
   updateLineItem as updateOnboardingLineItem,
   updateScheduleItem,
   updateUnitFields as updateOnboardingUnitFields,
+  unitsForClient,
   upsertHandoff as upsertOnboardingHandoff,
   setWelcomeSent as setOnboardingWelcomeSent,
   setUnitField as setOnboardingUnitField,
@@ -717,6 +718,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (!unitId) return res.status(400).json({ error: "unitId required." });
           if (req.query.part === "launch") return res.status(200).json({ launch: await launchInfo(unitId) });
           return res.status(200).json({ app: await appSetupCounts(unitId) });
+        }
+        if (op === "for_client") {
+          const cid = typeof req.query.client_id === "string" ? req.query.client_id.trim() : "";
+          if (!cid) return res.status(400).json({ error: "client_id required." });
+          return res.status(200).json({ units: await unitsForClient(cid) });
         }
         if (op === "search_stravo_properties") {
           const q =
@@ -1972,6 +1978,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               closedBy: str(body.closed_by) || undefined,
               feeReason: str(body.onboarding_fee_reason) || undefined,
               leadId: str(body.lead_id) || undefined,
+              clientId: str(body.client_id) || undefined,
               createLead: body.create_lead === true,
             },
             torontoToday(),
@@ -2107,6 +2114,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             "stage_due_on",
             "owner_name",
             "owner_email",
+            "client_id",
             "onboarding_fee_reason",
           ];
           const patch: Record<string, unknown> = {};

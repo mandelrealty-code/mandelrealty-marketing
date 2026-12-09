@@ -302,6 +302,7 @@ const SOURCES = ['Referral','Meta ad','Furniture contest','Airbnb outreach','Oth
 const CONTRACT = {signed:'Signed', sent:'Sent, awaiting signature', not_sent:'Not sent'};
 /* CRM leads, as the server sends them: id, name, addr, phone, email, source, stage, eligibility, unitId … */
 let leads = [];
+let mrgClients = [];
 const leadById = id => leads.find(l=>String(l.id)===String(id));
 /* Team comes from the Team tab (employees). Admin is the shared approvals account, not a person. */
 const SIMULATE_EMPTY_TEAM = false;   // flip to true to preview the empty state
@@ -431,6 +432,7 @@ function applyHostData(data){
   if(!data) return;
   host.data = data;
   leads = (data.leads||[]).map(l=>Object.assign({}, l));
+  mrgClients = data.clients || [];
   const people = data.people || {};
   const team = data.team || [];
   for(const name of team){
@@ -514,6 +516,8 @@ function applyHostData(data){
       contractStatus: u.contractStatus || 'signed',
       leadId: u.leadId || null,
       leadName: u.leadName || '',
+      clientId: u.clientId || '',
+      clientName: u.clientName || '',
       leadSource: u.leadSource || '',
       email: u.ownerEmail || '',
       referredBy: u.referredBy || '',
@@ -1860,7 +1864,7 @@ function factsRow(u){
   const planTxt = [u.plan, furnText(u)].filter(Boolean).join(' · ');
   return `<div class="factsrow">
     <span><b>${esc(u.addr)}</b></span><span>${esc(formatType(u.type))}</span>
-    <span>CRM: ${u.leadId?`<button type="button" class="linkbtn tl" data-act="openLeadFromUnit" data-l="${esc(u.leadId)}">${esc(u.leadName||'Open lead')}${u.leadSource?` · ${esc(u.leadSource)}`:''} →</button>`:'<span class="meta">Not linked</span>'}</span><span>${esc(planTxt)}</span>
+    <span>Client: <select class="input" data-k="unitClient" data-id="${esc(u.id)}" aria-label="Client" style="height:30px;max-width:200px"><option value="">Not linked</option>${mrgClients.map(c=>`<option value="${esc(c.id)}" ${c.id===u.clientId?'selected':''}>${esc(c.name)}</option>`).join('')}</select></span><span>CRM: ${u.leadId?`<button type="button" class="linkbtn tl" data-act="openLeadFromUnit" data-l="${esc(u.leadId)}">${esc(u.leadName||'Open lead')}${u.leadSource?` · ${esc(u.leadSource)}`:''} →</button>`:'<span class="meta">Not linked</span>'}</span><span>${esc(planTxt)}</span>
     <span>STR: ${h.strLicence?`<b>${esc(h.strLicence)}</b>`:'<span class="meta">Not on file</span>'}</span>${permit}
     <span>Hospitable ID: ${h.hospId?`<b>${esc(h.hospId)}</b>`:'<span class="meta">Not yet set</span>'}</span>
     <span>Airbnb: ${h.airbnbUrl?`<a class="applink" style="margin:0" href="${esc(h.airbnbUrl)}" target="_blank" rel="noopener">Open listing →</a>`:'<span class="meta">Not yet set</span>'}</span>
@@ -2606,6 +2610,7 @@ root.addEventListener('change', e=>{
     refreshStatus(u, true);
     renderAll();
   }
+  if(t.dataset.k==='unitClient'){ const u=unitById(t.dataset.id); if(u){ u.clientId=t.value; const c=mrgClients.find(x=>x.id===t.value); u.clientName=c?c.name:''; act('update_unit',{ unit_id:u.id, client_id:t.value||null }); toast(c?`Linked to ${c.name}`:'Unlinked from client'); } return; }
   if(t.dataset.k==='cleaner'){ const u=unitById(t.dataset.id); u.cleaner=cleanName(t.value); renderPipeline(); }
   if(t.dataset.k==='docUp'){
     const u=unitById(t.dataset.id), files=[...t.files];

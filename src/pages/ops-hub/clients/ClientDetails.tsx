@@ -5,6 +5,7 @@ import type { ClientForm } from "./AddClientSheet";
 import { ChecklistCard } from "./ChecklistCard";
 import { ContractsCard } from "./ContractsCard";
 import { PortalCard } from "./PortalCard";
+import { OnboardingCard } from "./OnboardingCard";
 import { ConfirmModal, ErrorBanner, StatusChip, unitsLabel } from "./uiBits";
 
 export function ClientDetails({
@@ -207,6 +208,7 @@ export function ClientDetails({
         {detailsCard}
         {linksCard}
         <PortalCard client={client} phone onError={onError} onToast={onToast} />
+        <OnboardingCard clientId={client.id} />
         <ContractsCard clientId={client.id} phone onError={onError} onToast={onToast} />
         <ChecklistCard clientId={client.id} />
         {dangerCard}
@@ -260,6 +262,7 @@ export function ClientDetails({
           </div>
           <div className="col">
             <PortalCard client={client} onError={onError} onToast={onToast} />
+            <OnboardingCard clientId={client.id} />
             <ContractsCard clientId={client.id} onError={onError} onToast={onToast} />
             {dangerCard}
           </div>

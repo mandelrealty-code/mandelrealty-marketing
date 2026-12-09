@@ -5,6 +5,7 @@ import { sendTaskAssignedEmail, type AssignedTask } from "../staffEmails.js";
 import { stageGaps } from "./stageReadiness.js";
 import { listStaffUsers } from "./staffUserStore.js";
 import { listPmTeamMembers } from "./teamStore.js";
+import { listPmClients } from "./clientStore.js";
 import { getLeadById, insertLead, listLeads, updateLeadCrm, type LeadRow } from "../leadStore.js";
 import {
   STAGES,
@@ -195,6 +196,9 @@ export type OnboardingUnitView = {
   /** The CRM lead this unit came from, when it came from one. */
   leadId: string | null;
   leadName: string;
+  /** The MRG client this unit belongs to (pm_clients). Empty until linked. */
+  clientId: string;
+  clientName: string;
   leadSource: string;
   ownerEmail: string;
   referredBy: string;
@@ -235,6 +239,7 @@ export type OnboardingSnapshot = {
   today: string;
   base: string;
   leads: LeadPick[];
+  clients: Array<{ id: string; name: string; email: string }>;
 };
 
 function activeFlowForRow(u: Record<string, unknown>): string[] {
@@ -450,6 +455,8 @@ export async function onboardingSnapshot(today: string): Promise<OnboardingSnaps
       lines: linesByUnit[id] ?? [],
       leadId: u.lead_id ? String(u.lead_id) : null,
       leadName: "",
+      clientId: u.client_id ? String(u.client_id) : "",
+      clientName: "",
       leadSource: str(u.lead_source),
       ownerEmail: str(u.owner_email),
       referredBy: str(u.referred_by),
@@ -465,6 +472,10 @@ export async function onboardingSnapshot(today: string): Promise<OnboardingSnaps
   for (const u of outUnits) if (u.leadId) unitByLead.set(u.leadId, u.id);
   const leadById = new Map(leadRows.map((l) => [l.id, l]));
   for (const u of outUnits) if (u.leadId) u.leadName = leadById.get(u.leadId)?.name ?? "";
+  const clientRows = await listPmClients().catch(() => []);
+  const clientName = new Map(clientRows.map((c) => [c.id, c.name]));
+  for (const u of outUnits) if (u.clientId) u.clientName = clientName.get(u.clientId) ?? "";
+  const clients = clientRows.map((c) => ({ id: c.id, name: c.name, email: str(c.email) }));
   const leads: LeadPick[] = leadRows.map((l) => {
     const stage = crmStage(l.status);
     const unitId = unitByLead.get(l.id) ?? null;
@@ -503,6 +514,7 @@ export async function onboardingSnapshot(today: string): Promise<OnboardingSnaps
     today,
     base: mondayOf(today),
     leads,
+    clients,
   };
 }
 
@@ -602,6 +614,8 @@ export async function addUnit(
     bookedBy?: string;
     closedBy?: string;
     feeReason?: string;
+    /** Link to this MRG client; otherwise matched by owner email or name. */
+    clientId?: string;
     /** The CRM lead this unit starts from. It must be sold and not already in onboarding. */
     leadId?: string;
     /** A manual entry also becomes a CRM lead, marked sold and linked to the unit. */
@@ -662,6 +676,10 @@ export async function addUnit(
     onboarding_fee_reason: fee.reason || null,
     lead_id: lead ? lead.id : null,
   };
+
+  // Link to the MRG client: picked explicitly, else matched by owner email, else by exact name.
+  const clientId = await matchClientId(str(input.clientId), str(input.ownerEmail), str(input.owner));
+  if (clientId) insert.client_id = clientId;
 
   const { data, error } = await db().from("onboarding_units").insert({ ...insert, ...v4 }).select("id").single();
   if (error) throw missing(error);
@@ -1114,13 +1132,30 @@ export async function removeDoc(docId: string) {
   if (row?.unit_id) await logHistory(row.unit_id, "Document removed", str(row.name));
 }
 
+/** Explicit id wins; else a single client with the same email, else a single client with the same name. Never guesses between two. */
+async function matchClientId(explicit: string, email: string, name: string): Promise<string | null> {
+  if (explicit) return explicit;
+  const clients = await listPmClients().catch(() => []);
+  const e = email.trim().toLowerCase();
+  if (e) {
+    const hit = clients.filter((c) => str(c.email).trim().toLowerCase() === e);
+    if (hit.length === 1) return hit[0]!.id;
+  }
+  const n = name.trim().toLowerCase();
+  if (n) {
+    const hit = clients.filter((c) => c.name.trim().toLowerCase() === n);
+    if (hit.length === 1) return hit[0]!.id;
+  }
+  return null;
+}
+
 export async function updateUnitFields(unitId: string, patch: Record<string, unknown>) {
   const { error } = await db()
     .from("onboarding_units")
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq("id", unitId);
   if (error) throw missing(error);
-  await logHistory(unitId, "Unit updated", Object.keys(patch).join(", "));
+  await logHistory(unitId, patch.client_id !== undefined ? (patch.client_id ? "Linked to client" : "Unlinked from client") : "Unit updated", Object.keys(patch).join(", "));
 }
 
 /** An edit made on the schedule: a task-derived item changes its task; a hand-scheduled one changes its own row. */
@@ -1156,3 +1191,21 @@ export async function updateScheduleItem(
 
 // Keep STAGES import used for type Stage in templates.
 void STAGES;
+
+/** A client's onboarding units, for their client page. Read only. */
+export async function unitsForClient(clientId: string): Promise<Array<{ id: string; address: string; stage: string; live: boolean; started_on: string }>> {
+  const { data } = await db()
+    .from("onboarding_units")
+    .select("id, address, live_on, started_on")
+    .eq("client_id", clientId)
+    .eq("archived", false)
+    .order("started_on", { ascending: false });
+  const rows = (data ?? []) as Array<Record<string, unknown>>;
+  const out = [];
+  for (const u of rows) {
+    const { data: stages } = await db().from("onboarding_unit_stages").select("stage, status, skipped, position").eq("unit_id", String(u.id)).order("position", { ascending: true });
+    const open = ((stages ?? []) as Array<Record<string, unknown>>).find((x) => x.skipped !== true && x.status !== "done");
+    out.push({ id: String(u.id), address: str(u.address), stage: open ? str(open.stage) : "Complete", live: Boolean(u.live_on), started_on: str(u.started_on) });
+  }
+  return out;
+}
