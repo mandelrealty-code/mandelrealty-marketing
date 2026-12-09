@@ -1,3 +1,5 @@
+/* The page must scroll itself: the hub embed is overflow:hidden, so a long client list was cut off on desktop. */
+.mrgc .mex{flex:1;min-height:0;height:100%;overflow-y:auto}
 /* Month end (Revenue → Month end). From the approved design mrg-month-end.html, scoped to .mrgc .mex. */
 .mrgc .mex .crumb2{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px}
 .mrgc .mex .crumb2 span{margin:0 6px}
