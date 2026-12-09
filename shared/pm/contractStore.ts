@@ -4,6 +4,28 @@ import { downloadTemplateBuffer, getTemplateDownloadUrl } from "./contractTempla
 import { mergeHostFieldValues, normalizeSignFields, type SignField } from "./signFields.js";
 import { stampSignedPdf } from "./stampSignedPdf.js";
 
+export const MAX_CONTRACT_BYTES = 25_000_000;
+
+/** One-time signed URL so the browser can upload a big PDF straight to storage (skips Vercel's 4.5MB body limit). */
+export async function createContractUploadUrl(filename: string): Promise<{ path: string; signedUrl: string } | null> {
+  if (opsContracts()) return null;
+  const safeName = filename.replace(/[^\w.-]+/g, "_") || "contract.pdf";
+  const path = `incoming/${crypto.randomUUID()}/${safeName}`;
+  const { data, error } = await db().storage.from("pm-contracts").createSignedUploadUrl(path);
+  if (error || !data) throw new Error(`Could not start upload: ${error?.message ?? "no URL"}`);
+  return { path, signedUrl: data.signedUrl };
+}
+
+/** Pull a browser-uploaded file back out of storage, then delete the temporary copy. */
+export async function takeIncomingUpload(path: string): Promise<Buffer> {
+  if (!/^incoming\/[\w-]+\/[\w.-]+$/.test(path)) throw new Error("Invalid upload path.");
+  const { data, error } = await db().storage.from("pm-contracts").download(path);
+  if (error || !data) throw new Error("The uploaded file was not found. Try uploading again.");
+  const buffer = Buffer.from(await data.arrayBuffer());
+  await db().storage.from("pm-contracts").remove([path]).catch(() => undefined);
+  return buffer;
+}
+
 function sourcePath(id: string) {
   return `${id}/source.pdf`;
 }
@@ -81,7 +103,7 @@ export async function createContract(input: {
     throw new Error("client_id or property_id required.");
   }
   if (!input.buffer.length) throw new Error("Empty file.");
-  if (input.buffer.length > 10_000_000) throw new Error("File too large (max 10MB).");
+  if (input.buffer.length > MAX_CONTRACT_BYTES) throw new Error("File too large (max 25MB).");
 
   const insert: Record<string, unknown> = {
     client_id: input.client_id || null,

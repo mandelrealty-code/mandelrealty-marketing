@@ -1371,20 +1371,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       if (resource === "contracts") {
+        if (op === "upload_url") {
+          const filename = str(body.filename);
+          if (!filename) return res.status(400).json({ error: "filename required." });
+          const { createContractUploadUrl } = await import("../pm/contractStore.js");
+          const ticket = await createContractUploadUrl(filename);
+          return res.status(200).json(ticket ? { direct: true, ...ticket } : { direct: false });
+        }
         if (op === "create") {
           const filename = str(body.filename);
           const base64 = str(body.contentBase64);
-          if (!filename || !base64) {
-            return res.status(400).json({ error: "filename + contentBase64 required." });
-          }
-          if (base64.length > 14_000_000) {
-            return res.status(400).json({ error: "File too large (max ~10MB)." });
+          const uploadedPath = str(body.uploadedPath);
+          if (!filename || (!base64 && !uploadedPath)) {
+            return res.status(400).json({ error: "filename + file required." });
           }
           let buffer: Buffer;
-          try {
-            buffer = Buffer.from(base64, "base64");
-          } catch {
-            return res.status(400).json({ error: "Invalid base64." });
+          if (uploadedPath) {
+            const { takeIncomingUpload } = await import("../pm/contractStore.js");
+            buffer = await takeIncomingUpload(uploadedPath);
+          } else {
+            if (base64.length > 14_000_000) {
+              return res.status(400).json({ error: "File too large (max ~10MB)." });
+            }
+            try {
+              buffer = Buffer.from(base64, "base64");
+            } catch {
+              return res.status(400).json({ error: "Invalid base64." });
+            }
           }
           const contract = await createContract({
             client_id: str(body.client_id) || null,

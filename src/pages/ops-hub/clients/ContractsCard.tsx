@@ -13,6 +13,23 @@ type Contract = {
   created_at: string;
 };
 
+function putToSignedUrl(url: string, file: File, onProgress: (pct: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append("cacheControl", "3600");
+    form.append("", file);
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    xhr.setRequestHeader("x-upsert", "false");
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Upload was rejected. Try again.")));
+    xhr.onerror = () => reject(new Error("Upload was interrupted. Check your connection and try again."));
+    xhr.send(form);
+  });
+}
+
 export function ContractsCard({
   clientId,
   propertyId,
@@ -32,6 +49,7 @@ export function ContractsCard({
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [busy, setBusy] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
   const [title, setTitle] = useState("");
   const [signedOn, setSignedOn] = useState(todayInputValue());
   const [file, setFile] = useState<File | null>(null);
@@ -54,13 +72,26 @@ export function ContractsCard({
       onError("Choose a PDF or image to upload.");
       return;
     }
-    if (file.size > 3_200_000) {
-      onError(`That file is ${(file.size / 1_000_000).toFixed(1)} MB. Uploads are limited to about 3 MB. Compress the PDF (Preview: File > Export > Quartz Filter > Reduce File Size) and try again.`);
+    if (file.size > 25_000_000) {
+      onError(`That file is ${(file.size / 1_000_000).toFixed(1)} MB. The limit is 25 MB.`);
       return;
     }
     setBusy(true);
+    setProgress(0);
     try {
-      const contentBase64 = await fileToBase64(file);
+      // Big files go straight to storage on a one-time signed URL (Vercel rejects request bodies over 4.5MB).
+      const ticket = await pmPost<{ direct?: boolean; path?: string; signedUrl?: string }>("contracts", {
+        op: "upload_url",
+        filename: file.name,
+      });
+      let fileFields: Record<string, unknown>;
+      if (ticket.direct && ticket.path && ticket.signedUrl) {
+        await putToSignedUrl(ticket.signedUrl, file, setProgress);
+        fileFields = { uploadedPath: ticket.path };
+      } else {
+        if (file.size > 3_200_000) throw new Error("This environment only accepts files under 3 MB.");
+        fileFields = { contentBase64: await fileToBase64(file) };
+      }
       await pmPost("contracts", {
         op: "create",
         client_id: clientId || undefined,
@@ -68,7 +99,7 @@ export function ContractsCard({
         title: title.trim() || file.name,
         filename: file.name,
         mime: file.type || "application/pdf",
-        contentBase64,
+        ...fileFields,
         signed_on: signedOn || null,
         status: "signed",
       });
@@ -82,6 +113,7 @@ export function ContractsCard({
       onError(e instanceof Error ? e.message : "Upload failed.");
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   };
 
@@ -206,7 +238,7 @@ export function ContractsCard({
                     <div className="meta">
                       {file
                         ? `${file.type || "File"} · ${Math.max(1, Math.round(file.size / 1024))} KB`
-                        : "PDF or image · max 3MB"}
+                        : "PDF or image · max 25MB"}
                     </div>
                   </div>
                   <span className="lnk" style={{ marginLeft: "auto" }}>
@@ -240,7 +272,7 @@ export function ContractsCard({
                 onClick={() => void upload()}
               >
                 <Icon name="upload" className="i sm" />
-                {busy ? "Uploading…" : "Upload"}
+                {busy ? (progress != null && progress < 100 ? `Uploading ${progress}%` : "Saving…") : "Upload"}
               </button>
             </div>
           </div>
