@@ -538,7 +538,7 @@ ${allEssentials ? `<p class="note">Managed Essentials is a flat monthly fee. The
   const header = (title: string, i: number) =>
     `<header class="rh"><div class="rl"><img src="${data.logo}" alt="Mandel Realty Group"><div><b>Mandel Realty Group</b><span>Monthly report</span></div></div><div class="rr"><b>${esc(st.client_name)}</b><span>${esc(st.month_title)}</span></div></header>${i ? `<h2 class="pt">${esc(title)}</h2>` : ""}`;
   const footer = (i: number, moneyPage: boolean) =>
-    `<footer class="rf">${moneyPage ? `<p class="src">Figures from Airbnb and Booking.com payouts via Hospitable and MRG’s records as of ${esc(asOf)}.</p>` : ""}<div class="fl"><span>Questions? Reply to this email or call ${esc(data.phone_display)}.</span><span>Page ${i + 1} of ${N}</span></div></footer>`;
+    `<footer class="rf">${moneyPage ? `<p class="src">Figures from Airbnb and Booking.com payouts and MRG’s records as of ${esc(asOf)}.</p>` : ""}<div class="fl"><span>Questions? Reply to this email or call ${esc(data.phone_display)}.</span><span>Page ${i + 1} of ${N}</span></div></footer>`;
   const body = pages
     .map((p, i) => `<section class="pg" aria-label="Page ${i + 1}: ${esc(p.title)}">${header(p.title, i)}<div class="pb">${p.html}</div>${footer(i, p.money)}</section>`)
     .join("");
