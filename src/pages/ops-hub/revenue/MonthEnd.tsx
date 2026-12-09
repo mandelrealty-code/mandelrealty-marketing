@@ -39,10 +39,11 @@ type Row = {
   checks: string[];
   status: Status;
   send: Send | null;
+  pay: { state: "paid" | "unpaid" | "overdue" | "partial" | "unknown"; balance_cents: number; due_date: string | null; days_overdue: number } | null;
 };
 type MonthEndData = { year_month: string; month_open: boolean; qbo_connected: boolean; rows: Row[] };
 type Customer = { id: string; name: string; email: string; company: string; balance_cents: number; active: boolean };
-type Filter = "all" | "look" | "ready" | "sent" | "rep";
+type Filter = "all" | "look" | "ready" | "sent" | "unpaid" | "rep";
 
 function prevMonth(): string {
   const p = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit" }).formatToParts(new Date());
@@ -91,6 +92,28 @@ async function qbo<T>(op: string, init?: { method?: "GET" | "POST"; query?: Reco
   return data;
 }
 
+function PayChip({ r }: { r: Row }): ReactElement | null {
+  const p = r.pay;
+  if (!p) return null;
+  if (p.state === "paid")
+    return (
+      <span className="tagr g" style={{ marginTop: 6 }}>
+        <Icon name="check" className="i xs" />
+        Paid
+      </span>
+    );
+  if (p.state === "overdue") return <span className="tagr r" style={{ marginTop: 6 }}>Overdue {p.days_overdue} day{p.days_overdue === 1 ? "" : "s"} · {money(p.balance_cents)}</span>;
+  if (p.state === "partial") return <span className="tagr a" style={{ marginTop: 6 }}>Part paid · {money(p.balance_cents)} left</span>;
+  if (p.state === "unpaid")
+    return (
+      <span className="tagr n" style={{ marginTop: 6 }}>
+        Unpaid · {money(p.balance_cents)}
+        {p.due_date ? ` · due ${new Date(`${p.due_date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` : ""}
+      </span>
+    );
+  return <small style={{ marginTop: 6 }}>Payment status unavailable. Check QuickBooks.</small>;
+}
+
 function StatusCell({ r, open }: { r: Row; open: boolean }): ReactElement {
   if (open) {
     return (
@@ -130,11 +153,14 @@ function StatusCell({ r, open }: { r: Row; open: boolean }): ReactElement {
     );
   if (r.status === "sent")
     return (
-      <span className="tagr s">
-        <Icon name="check" className="i xs" />
-        Sent{r.send?.sent_at ? ` ${new Date(r.send.sent_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}
-        {r.kind === "report_only" ? " · Report only" : r.send?.qbo_doc_number ? ` · #${r.send.qbo_doc_number}` : ""}
-      </span>
+      <>
+        <span className="tagr s">
+          <Icon name="check" className="i xs" />
+          Sent{r.send?.sent_at ? ` ${new Date(r.send.sent_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}
+          {r.kind === "report_only" ? " · Report only" : r.send?.qbo_doc_number ? ` · #${r.send.qbo_doc_number}` : ""}
+        </span>
+        <PayChip r={r} />
+      </>
     );
   return <span className="tagr n">Not prepared</span>;
 }
@@ -206,6 +232,7 @@ export function MonthEndView({
       look: rows.filter((r) => r.status === "look" || r.status === "failed").length,
       ready: rows.filter((r) => r.status === "ready").length,
       sent: rows.filter((r) => r.status === "sent").length,
+      unpaid: rows.filter((r) => r.pay && (r.pay.state === "unpaid" || r.pay.state === "overdue" || r.pay.state === "partial")).length,
       rep: rows.filter((r) => r.kind === "report_only").length,
     }),
     [rows],
@@ -219,7 +246,9 @@ export function MonthEndView({
           ? r.status === "ready"
           : filter === "sent"
             ? r.status === "sent"
-            : r.kind === "report_only",
+            : filter === "unpaid"
+              ? Boolean(r.pay && (r.pay.state === "unpaid" || r.pay.state === "overdue" || r.pay.state === "partial"))
+              : r.kind === "report_only",
   );
   const drawerRow = rows.find((r) => r.client_id === openId) ?? null;
 
@@ -303,6 +332,7 @@ export function MonthEndView({
                   ["look", "Needs a look"],
                   ["ready", "Ready"],
                   ["sent", "Sent"],
+                  ["unpaid", "Unpaid"],
                   ["rep", "Report only"],
                 ] as const
               ).map(([v, l]) => (

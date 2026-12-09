@@ -9,7 +9,7 @@ import { buildMonthStatement } from "./statementMath.js";
 import type { OwnerStatementUnit } from "./ownerStatement.js";
 import { buildMonthEndInvoice, type InvoiceLine } from "./monthEndInvoice.js";
 import { reportTieOut } from "./monthlyReportHtml.js";
-import { readConnection, type InvoiceLineKey as QboLineKey } from "../qbo/client.js";
+import { readConnection, qboQuery, type InvoiceLineKey as QboLineKey } from "../qbo/client.js";
 import { clientLinks } from "../qbo/customers.js";
 
 function db() {
@@ -34,6 +34,10 @@ export type MonthEndSend = {
   error: string | null;
 };
 
+export type PayState = "paid" | "unpaid" | "overdue" | "partial" | "unknown";
+/** Read from QuickBooks every time the page loads (nothing is stored). "unknown" if QuickBooks can't be reached. */
+export type MonthEndPay = { state: PayState; balance_cents: number; due_date: string | null; days_overdue: number };
+
 export type MonthEndStatus = "not_prepared" | "ready" | "look" | "sending" | "sent" | "failed";
 
 export type MonthEndRow = {
@@ -55,6 +59,8 @@ export type MonthEndRow = {
   checks: string[];
   status: MonthEndStatus;
   send: MonthEndSend | null;
+  /** Only for sent invoices. */
+  pay: MonthEndPay | null;
 };
 
 export type MonthEnd = {
@@ -212,12 +218,45 @@ export async function buildMonthEnd(yearMonth: string): Promise<MonthEnd> {
       checks,
       status,
       send,
+      pay: null,
     });
   }
+
+  await attachPayments(rows);
 
   const order: Record<MonthEndStatus, number> = { failed: 0, look: 1, sending: 2, ready: 3, not_prepared: 3, sent: 4 };
   rows.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
   return { year_month: yearMonth, month_open: monthOpen, qbo_connected: Boolean(conn), rows };
+}
+
+/** Paid / unpaid / overdue for every sent invoice, in one QuickBooks call. Read-only: never marks anything paid. */
+async function attachPayments(rows: MonthEndRow[]): Promise<void> {
+  const sent = rows.filter((r) => r.status === "sent" && r.kind === "invoice" && r.send?.qbo_invoice_id && /^\d+$/.test(r.send.qbo_invoice_id));
+  if (!sent.length) return;
+  const unknown: MonthEndPay = { state: "unknown", balance_cents: 0, due_date: null, days_overdue: 0 };
+  try {
+    const ids = sent.map((r) => `'${r.send!.qbo_invoice_id}'`).join(",");
+    const res = await qboQuery<{ QueryResponse?: { Invoice?: Array<{ Id: string; Balance?: number; TotalAmt?: number; DueDate?: string }> } }>(
+      `select Id, Balance, TotalAmt, DueDate from Invoice where Id in (${ids})`,
+    );
+    const byId = new Map((res.QueryResponse?.Invoice ?? []).map((i) => [i.Id, i]));
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(new Date());
+    for (const r of sent) {
+      const inv = byId.get(r.send!.qbo_invoice_id!);
+      if (!inv) {
+        r.pay = unknown;
+        continue;
+      }
+      const balance = Math.round((inv.Balance ?? 0) * 100);
+      const total = Math.round((inv.TotalAmt ?? 0) * 100);
+      const due = inv.DueDate || null;
+      const late = due && due < today ? Math.round((Date.parse(today) - Date.parse(due)) / 86_400_000) : 0;
+      const state: PayState = balance <= 0 ? "paid" : late > 0 ? "overdue" : balance < total ? "partial" : "unpaid";
+      r.pay = { state, balance_cents: Math.max(0, balance), due_date: due, days_overdue: late };
+    }
+  } catch {
+    for (const r of sent) r.pay = unknown;
+  }
 }
 
 /** Partner looked at the soft checks and says it's fine (or saves edits to the email). Never sends. */
