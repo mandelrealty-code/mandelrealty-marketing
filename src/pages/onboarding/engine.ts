@@ -3339,19 +3339,20 @@ renderNav(); fillSelects(); renderAll(); setView('pipe'); ui.booted=true;
   box.className = 'suggest';
   box.style.cssText = 'display:none;position:relative;z-index:2;background:#fff;border:1px solid var(--line);border-radius:12px;width:100%;max-height:160px;overflow:auto;margin-top:6px';
   const wrap = addr.parentElement; if(wrap){ wrap.appendChild(box); }
-  let t=null;
+  let t=null, picked=false;
   const hide = ()=>{ box.style.display='none'; };
   addr.addEventListener('input', ()=>{
     clearTimeout(t);
+    if(picked){ picked=false; hide(); return; }
     const q=addr.value.trim();
     if(q.length<3){ hide(); return; }
     t=setTimeout(()=>{
       host.suggest(q).then(list=>{
         const rows=list||[];
-        if(!rows.length){ hide(); return; }
+        if(!rows.length || picked || addr.value.trim()!==q){ hide(); return; }
         box.innerHTML = rows.map(p=>`<button type="button" class="btn sm" style="display:block;width:100%;text-align:left;border:0;border-radius:0;background:#fff">${esc(p.description||p)}</button>`).join('');
         box.style.display='block';
-        box.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{ addr.value=rows[i].description||rows[i]; hide(); addr.dispatchEvent(new Event('input',{bubbles:true})); });
+        box.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{ addr.value=rows[i].description||rows[i]; clearTimeout(t); hide(); picked=true; addr.dispatchEvent(new Event('input',{bubbles:true})); });
       }).catch(()=>{});
     }, 250);
   });
