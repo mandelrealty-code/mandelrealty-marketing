@@ -241,7 +241,7 @@ export type OnboardingSnapshot = {
   today: string;
   base: string;
   leads: LeadPick[];
-  clients: Array<{ id: string; name: string; email: string }>;
+  clients: Array<{ id: string; name: string; email: string; phone: string }>;
 };
 
 function activeFlowForRow(u: Record<string, unknown>): string[] {
@@ -502,7 +502,7 @@ export async function onboardingSnapshot(today: string): Promise<OnboardingSnaps
       }
     }
   }
-  const clients = clientRows.map((c) => ({ id: c.id, name: c.name, email: str(c.email) }));
+  const clients = clientRows.map((c) => ({ id: c.id, name: c.name, email: str(c.email), phone: str((c as { phone?: string }).phone) }));
   const leads: LeadPick[] = leadRows.map((l) => {
     const stage = crmStage(l.status);
     const unitId = unitByLead.get(l.id) ?? null;

@@ -2977,7 +2977,7 @@ function syncLeadSale(){
   if(c==='signed') $('#fCConfirm').checked=false;
 }
 function openModal(mode='manual', lead=null){
-  ui.formMode=mode; ui.formLead=lead?lead.id:null;
+  ui.formMode=mode; ui.formLead=lead?lead.id:null; ui.formClientId=null;
   lastFocus=document.activeElement;
   $('#unitForm').reset();
   $('#fSource').innerHTML = SOURCES.map(x=>`<option>${x}</option>`).join('');
@@ -3008,6 +3008,7 @@ function openModal(mode='manual', lead=null){
   } else {
     $('#fSource').value='Referral';
     $('#fSrcBanner').innerHTML = `<div class="sbl">${ic('plus','sm')}<span><b>Added manually</b><span class="meta">For referrals and walk-ins that are not in the CRM yet.</span></span></div><button type="button" class="btn sm ghost" data-path="crm">Pick from CRM instead</button>`;
+    if(mrgClients.length){ const pk=document.createElement('div'); pk.className='sbl'; pk.style.cssText='margin-top:8px;width:100%'; pk.innerHTML=`<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Existing client?</b><select class="input" id="fClientPick" aria-label="Existing client" style="height:32px;max-width:260px"><option value="">Not an existing client</option>${mrgClients.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></span>`; $('#fSrcBanner').appendChild(pk); const sel=pk.querySelector('select'); sel.addEventListener('change',()=>{ const c=mrgClients.find(x=>x.id===sel.value); ui.formClientId=c?c.id:null; if(c){ $('#fOwner').value=c.name||''; if(c.email) $('#fEmail').value=c.email; if(c.phone) $('#fPhone').value=c.phone; ['#fOwner','#fEmail','#fPhone'].forEach(s=>$(s).dispatchEvent(new Event('input'))); toast('Filled in from '+c.name+'. Their contract on file counts as the agreement.'); } }); }
   }
   syncLeadSale();
   $('#fContractName').textContent='Upload signed agreement'; $('#fStart').value='today'; $('#fWho').value='fa1';
@@ -3127,6 +3128,7 @@ $('#unitForm').onsubmit=e=>{
     onboarding_fee_amount: feeAmt || undefined,
     onboarding_fee_reason: fee==='Waived' ? ($('#fFeeWhy').value||'').trim() : undefined,
     lead_id: lead ? lead.id : undefined,
+    client_id: ui.formClientId || undefined,
     create_lead: createLead,
   }).then(res=>host.load().then(d=>{ reload(d); return res; }))
     .then(afterCreate).then(finish)
