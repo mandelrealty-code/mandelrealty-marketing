@@ -2342,7 +2342,8 @@ root.addEventListener('click', e=>{
       case 'stravoCreate': {
         a.disabled=true; a.textContent='Creating…';
         act('create_stravo_property', { unit_id: id }).then((r)=>{
-          u.cleanerPropertyId=(r&&r.cleaner_property_id)||'created';
+          if(!(r&&r.cleaner_property_id)){ a.disabled=false; a.textContent='Create in Stravo →'; return; }
+          u.cleanerPropertyId=r.cleaner_property_id;
           toast(r&&r.created===false?'Linked to the existing Stravo property':'Created in Stravo and linked');
           if(ui.auditExp[id]) loadAuditIntake(id); else renderPipeline();
         }).catch(e=>{ a.disabled=false; a.textContent='Create in Stravo →'; toast(String((e&&e.message)||e||'Could not create in Stravo')); });
