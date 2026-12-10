@@ -1001,8 +1001,8 @@ function fShow(u,spec,v){
 }
 function fEditor(u,spec,v){
   const id=esc(spec.id);
-  const acts=`<span class="eact"><button type="button" class="btn" data-act="fCancel">Cancel</button><button type="button" class="btn primary" data-act="fSave" data-f="${id}" data-id="${u.id}">Save</button></span>`;
-  if(spec.t==='choice') return `<div class="seg2" role="group" aria-label="${esc(spec.l)}">${spec.o.map(x=>`<button type="button" data-act="fChoose" data-f="${id}" data-id="${u.id}" data-v="${esc(x)}" aria-pressed="${v===x}">${esc(x)}</button>`).join('')}</div><span class="eact"><button type="button" class="btn" data-act="fCancel">Cancel</button></span>`;
+  const acts=`<span class="eact"><button type="button" class="btn" data-act="fCancel" data-id="${u.id}">Cancel</button><button type="button" class="btn primary" data-act="fSave" data-f="${id}" data-id="${u.id}">Save</button></span>`;
+  if(spec.t==='choice') return `<div class="seg2" role="group" aria-label="${esc(spec.l)}">${spec.o.map(x=>`<button type="button" data-act="fChoose" data-f="${id}" data-id="${u.id}" data-v="${esc(x)}" aria-pressed="${v===x}">${esc(x)}</button>`).join('')}</div><span class="eact"><button type="button" class="btn" data-act="fCancel" data-id="${u.id}">Cancel</button></span>`;
   if(spec.t==='byDate') return `<input class="input" id="fe1" placeholder="Name" value="${esc(v&&v.by||'')}" list="fePeople"><input class="input" id="fe2" type="date" value="${esc(v&&v.date||todayYmd())}">${peopleList()}${acts}`;
   if(spec.t==='months') return `<span class="mgrid">${MONTHS.map((m,i)=>`<label><small>${m}</small><input class="input" id="fem${i}" inputmode="decimal" value="${esc(v&&v[i]!=null?v[i]:'')}" placeholder="$"></label>`).join('')}</span>${acts}`;
   if(spec.t==='furn') return `<fieldset class="furn ${['Standard','Full Service'].includes(u.plan)?'':'disabled'}" data-furnbox="${u.id}"><legend class="sr">Furniture program</legend>${furnOptsHTML('feFurn'+u.id, u)}</fieldset>${acts}`;
@@ -1148,7 +1148,7 @@ function uploadRow(u,sid,f,ro){
   const accept = o&&o.pdf ? '.pdf,application/pdf' : 'image/*,.pdf,application/pdf';
   const busy = (ui.fup||{})[`${u.id}|${id}`];
   const picker = `<label class="upl">${ic('plus','sm')}${busy?'Uploading…':has&&o&&o.multi?'Add file':'Choose file'}<input type="file" accept="${accept}" ${o&&o.multi?'multiple':''} data-k="fUp" data-id="${u.id}" data-f="${id}" aria-label="Upload ${esc(l)}"></label>`;
-  const val = editing ? `<b class="sht">${esc(l)}</b><span class="edw">${has?`<span class="files">${chips}</span>`:''}${picker}<span class="eact"><button type="button" class="btn" data-act="fCancel">Done</button></span></span>`
+  const val = editing ? `<b class="sht">${esc(l)}</b><span class="edw">${has?`<span class="files">${chips}</span>`:''}${picker}<span class="eact"><button type="button" class="btn" data-act="fCancel" data-id="${u.id}">Done</button></span></span>`
     : has ? `<span class="files">${chips}</span>` : `<span class="mut">${ro?'Not filled':'Empty'}</span>`;
   const btn = ro||editing ? '' : has ? `<button type="button" class="iconbtn" data-act="fEdit" data-f="${id}" data-id="${u.id}" aria-label="Edit ${esc(l)}">${ic('edit','sm')}</button>` : `<button type="button" class="btn sm" data-act="fEdit" data-f="${id}" data-id="${u.id}">${ic('plus','xs')}Upload</button>`;
   return `<div class="fr ${editing?'ed':''} ${has?'':'em'}"><span class="fl">${esc(l)}</span><span class="fv">${val}</span><span class="fa">${btn}</span></div>`;
@@ -1697,7 +1697,7 @@ function isAuditChecklistTask(t){ return /Onboarder completes audit/i.test(t.nam
 function stravoLinkHTML(u){
   const linked=!!(u.cleanerPropertyId||'').trim();
   if(!linked){
-    return `<div class="audit-nl"><div><b>⚠ Not linked to Stravo portal</b><p>Link this unit to connect the onboarder checklist.</p><button type="button" class="btn sm amber" data-act="stravoOpen" data-id="${u.id}">Link to Stravo →</button></div></div>`;
+    return `<div class="audit-nl"><div><b>⚠ Not linked to Stravo portal</b><p>Link this unit to connect the onboarder checklist.</p><button type="button" class="btn sm primary" data-act="stravoCreate" data-id="${u.id}">Create in Stravo →</button> <button type="button" class="btn sm ghost" data-act="stravoOpen" data-id="${u.id}">Link existing</button></div></div>`;
   }
   return `<div class="audit-ln"><span class="dot8" aria-hidden="true"></span><b>Linked to Stravo</b><button type="button" class="mlink" data-act="stravoOpen" data-id="${u.id}">Change</button></div>`;
 }
@@ -1851,6 +1851,7 @@ const alarmText = h => !h.alarm ? '' : h.alarm==='None' ? 'None' : `Has alarm${h
 const PERMIT_TONE = {'Active':[155,.13],'Applied':[65,.14],'Expired':[25,.18],'Not required':[270,.02]};
 function historyHTML(u){
   const H=[...(u.history||[])].sort((a,b)=>b.ts.localeCompare(a.ts));
+  return ''; /* history hidden */
   if(!H.length) return '';
   const all=ui.histAll.has(u.id), list=all?H:H.slice(0,7);
   return `<div class="hist"><h5>${ic('clock','sm')}History <span class="count">${H.length}</span></h5>
@@ -2338,6 +2339,15 @@ root.addEventListener('click', e=>{
       case 'stravoClose':
         if(a.classList.contains('audit-modal-scrim') && e.target!==a) return;
         ui.stravoModal=null; renderPipeline(); return;
+      case 'stravoCreate': {
+        a.disabled=true; a.textContent='Creating…';
+        act('create_stravo_property', { unit_id: id }).then((r)=>{
+          u.cleanerPropertyId=(r&&r.cleaner_property_id)||'created';
+          toast(r&&r.created===false?'Linked to the existing Stravo property':'Created in Stravo and linked');
+          if(ui.auditExp[id]) loadAuditIntake(id); else renderPipeline();
+        }).catch(e=>{ a.disabled=false; a.textContent='Create in Stravo →'; toast(String((e&&e.message)||e||'Could not create in Stravo')); });
+        return;
+      }
       case 'stravoLink': {
         const pid=a.dataset.pid;
         act('link_stravo_property', { unit_id: id, unitId: id, cleanerPropertyId: pid }).then(()=>{

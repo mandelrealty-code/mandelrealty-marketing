@@ -186,7 +186,7 @@ import {
   type TaskStatus,
   type TaskType,
 } from "../pm/taskStore.js";
-import { pushPropertyToCleanerHub } from "../pm/cleanerHubSync.js";
+import { pushPropertyToCleanerHub, createCleanerPropertyForUnit } from "../pm/cleanerHubSync.js";
 import {
   ensureNegativeReviewTasks,
   ensureSupplyReorderTask,
@@ -2168,6 +2168,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
           await acknowledgeIntakeFlag(unit, flagId, by);
           return res.status(200).json({ ok: true });
+        }
+        if (op === "create_stravo_property") {
+          const unitId = unit || str(body.unitId);
+          if (!unitId) return res.status(400).json({ error: "unit_id required." });
+          const { data: row } = await getSupabaseAdmin()
+            .from("onboarding_units")
+            .select("address, hospitable_property_id")
+            .eq("id", unitId)
+            .single();
+          const r = (row ?? {}) as { address?: string; hospitable_property_id?: string };
+          if (!r.address) return res.status(404).json({ error: "Unit not found." });
+          const made = await createCleanerPropertyForUnit({
+            name: r.address.split(",")[0]!.trim() || r.address,
+            address: r.address,
+            hospitable_property_id: r.hospitable_property_id || undefined,
+          });
+          await linkStravoProperty(unitId, made.property_id);
+          return res.status(200).json({ ok: true, cleaner_property_id: made.property_id, created: made.created });
         }
         if (op === "link_stravo_property") {
           const unitId = unit || str(body.unitId);

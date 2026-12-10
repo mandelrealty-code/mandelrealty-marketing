@@ -135,3 +135,44 @@ export async function pushPropertyToCleanerHub(adminPropertyId: string): Promise
     open_url: `${portal}/properties/${hubId}`,
   };
 }
+
+/** Create (or find) the cleaner-app property for an onboarding unit, so the audit and intake checklist exist there. */
+export async function createCleanerPropertyForUnit(input: {
+  name: string;
+  address: string;
+  hospitable_property_id?: string;
+}): Promise<{ property_id: string; created: boolean }> {
+  if (parityEnabled()) {
+    captureCleaner();
+    throw new Error("Parity mode does not call the cleaner app. Nothing was sent.");
+  }
+  const key = cleanerSyncKey();
+  if (!key) throw new Error("CLEANER_HUB_SYNC_KEY is not set on Admin.");
+  const bits = parseAddressBits(input.address || "");
+  const anon = cleanerAnonKey();
+  const headers: Record<string, string> = { "Content-Type": "application/json", "x-api-key": key };
+  if (anon) {
+    headers.Authorization = `Bearer ${anon}`;
+    headers.apikey = anon;
+  }
+  const res = await fetch(cleanerSyncUrl(), {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      action: "upsert_property",
+      hospitable_property_id: input.hospitable_property_id || undefined,
+      name: input.name,
+      address: input.address || "",
+      city: bits.city || "",
+      state_province: bits.state_province || "",
+      postal_code: bits.postal_code || "",
+      unit: bits.unit || "",
+      country: "CA",
+    }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { error?: string; property_id?: string; created?: boolean };
+  if (!res.ok) throw new Error(data.error || `The cleaner app refused it (${res.status}).`);
+  const pid = String(data.property_id || "").trim();
+  if (!pid) throw new Error("The cleaner app did not return a property id.");
+  return { property_id: pid, created: Boolean(data.created) };
+}
