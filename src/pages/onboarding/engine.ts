@@ -293,7 +293,6 @@ const MOBILE_NAV = ['dashboard','crm','onboarding','team','settings'];
 const TEAM = {
   fa1:   {name:'Field Assistant 1', ini:'F1', role:'Field assistant · to hire', color:ok(255,.13,.5)},
   fa2:   {name:'Field Assistant 2', ini:'F2', role:'Field assistant · to hire', color:ok(300,.13,.5)},
-  rita:  {name:'Rita',   role:'VA',        color:ok(155,.12,.5)},
   ryan:  {name:'Ryan', role:'Sales, approvals, floor plans & final photos', color:ok(210,.1,.5)},
   shane: {name:'Shane',  role:'Software',  color:ok(355,.14,.5)},
   admin: {name:'Admin',  role:'Shared account', color:ok(270,.02,.38)}
@@ -311,7 +310,7 @@ const teamEmpty = () => assignable().filter(([k])=>k!=='admin').length===0;
 const teamNoteHTML = () => teamEmpty()
   ? `<div class="teamwarn">${'<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h0"/></svg>'}No team members set up — go to <button type="button" class="linkbtn" data-nav="team">Team tab</button> to add employees</div>`
   : `<div class="teamnote">Only showing team members set up in the Team tab</div>`;
-const SCHED_TEAM = ['fa1','fa2','rita','shane'];
+const SCHED_TEAM = ['fa1','fa2','shane'];
 
 const PLANS = {
   'Standard':     tone(255,.14),
@@ -659,13 +658,13 @@ function nextActiveIdx(u){
 
 const TEMPLATES = {
   audit:[['Schedule onboarder visit 1','admin'],['Onboarder completes audit in cleaner app','onb'],['Upload audit report PDF','admin'],['Review audit in cleaner app — approve or request changes','admin',null,'link']],
-  furniture:[['Upload AI-generated room illustrations (from GPT skill)','rita'],['Build room-by-room furniture sourcing list','rita'],['Confirm all items within budget','rita'],['Upload full furniture report PDF to docs','rita'],['Internal review and admin approval','admin']],
-  client:[['Upload furniture plan PDF','rita'],['Ryan approves each line item','ryan','ryanlines'],['Mark as sent to client via WhatsApp','admin','sent'],['Client approves budget and every line','admin','clientlines']],
-  procurement:[['Confirm delivery address (unit or home address)','admin'],['Place orders — Amazon, HomeSense, Dollarama and other stores','rita'],['Confirm delivery dates for all orders','rita'],['Receive and photograph all delivered items','onb'],['Confirm all items received and accounted for','admin']],
+  furniture:[['Upload AI-generated room illustrations (from GPT skill)','admin'],['Build room-by-room furniture sourcing list','admin'],['Confirm all items within budget','admin'],['Upload full furniture report PDF to docs','admin'],['Internal review and admin approval','admin']],
+  client:[['Upload furniture plan PDF','admin'],['Ryan approves each line item','ryan','ryanlines'],['Mark as sent to client via WhatsApp','admin','sent'],['Client approves budget and every line','admin','clientlines']],
+  procurement:[['Confirm delivery address (unit or home address)','admin'],['Place orders — Amazon, HomeSense, Dollarama and other stores','admin'],['Confirm delivery dates for all orders','admin'],['Receive and photograph all delivered items','onb'],['Confirm all items received and accounted for','admin']],
   photo:[['Schedule shoot','ryan'],['Shoot on site','ryan'],['Edit & upload photos','ryan']],
   install:[['Pick up items from delivery address (if not unit)','onb','pickup'],['Furniture install and staging per plan','onb'],['Photograph all installed furniture and rooms (reference photos)','onb'],['Cleaner confirmed for first turnover (manual)','admin','cleaner'],['Final walkthrough and sign-off','ryan']],
   app:[['Schedule onboarder visit 2','admin'],['Set up unit items and spots with reference photos','onb'],['Enter all inventory items with counts and thresholds','onb'],['Schedule recurring maintenance checks','onb'],['Film how-to videos for each system and room','onb'],['Review and publish guide clips to guidebook','admin'],['Cleaner confirmed for first turnover (manual — name and contact)','admin','cleaner']],
-  benchmark:[['Collect 12 months of revenue history from owner','rita'],['Enter monthly benchmarks for all 12 calendar months','rita'],['Admin reviews and confirms benchmarks','admin']],
+  benchmark:[['Collect 12 months of revenue history from owner','admin'],['Enter monthly benchmarks for all 12 calendar months','admin'],['Admin reviews and confirms benchmarks','admin']],
   software:[
     ['Airbnb: photos, title, description, amenities','admin'],
     ['Airbnb: house rules, check-in/out instructions','admin'],

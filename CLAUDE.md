@@ -18,7 +18,7 @@ Separate from the cleaner app (`property-cleaner-hub` / `portal.stravo.ai`). Dif
 ## Auth
 
 - Partners (Ryan, Shane): shared admin password
-- Staff (onboarders, Rita, etc.): email + password via staff account system
+- Staff (onboarders, etc.): email + password via staff account system
 - Session cookie, 30-day expiry
 - Server-side: `verifyAdminSessionToken`, `isAdminConfigured()`, staff looked up via `staffUserStore`
 
@@ -88,8 +88,8 @@ Ryan and Shane use this to manage every unit from signed contract to live listin
 | # | Stage | Who | Done when |
 |---|---|---|---|
 | 1 | Audit | Onboarder | Full audit submitted + approved by Ryan/Shane |
-| 2 | Furniture Plan | Rita | Mockups + line items approved by Ryan/Shane |
-| 3 | Procurement | Rita + Onboarder | All items received |
+| 2 | Furniture Plan | Remote designer (to hire; Shane/Ryan until then) | Mockups + line items approved by Ryan/Shane |
+| 3 | Procurement | Designer + Onboarder | All items received |
 | 4 | Install | Onboarder(s) | Install complete + professional photos approved |
 | 5 | App Setup | Onboarder | Spots, inventory, guide clips, cleaner assigned |
 | 6 | Software Setup | Shane | All platforms live (Airbnb, Hospitable, PriceLabs, Booking, VRBO) |
@@ -112,7 +112,7 @@ Ryan and Shane use this to manage every unit from signed contract to live listin
 - Expand arrow → task checklist + Approve / Request changes buttons
 
 ### Approval flow:
-- Onboarder/Rita submits stage in cleaner app → `notify-ops-hub` → admin stage status = `submitted`
+- Onboarder/designer submits stage in cleaner app → `notify-ops-hub` → admin stage status = `submitted`
 - Ryan/Shane click Approve in admin → `ops-hub-sync` action sent to cleaner app
 - Or: Request changes → adds a note, reopens only flagged items in cleaner app
 
@@ -200,7 +200,7 @@ Shane (no staff login) should appear on the roster as Partner
 ## Future sprints (do not build yet)
 
 - **Sprint 2:** Audit flow mobile in cleaner app (10-step AuditFlow component)
-- **Sprint 3:** Furniture plan UI (Rita's mockups, line items, budget approval)
+- **Sprint 3:** Furniture plan UI (designer's mockups, line items, budget approval)
 - **Sprint 4:** Procurement tracking + Install job
 - **Sprint 5:** Software setup checklist + Live toggle + cleaner company assignment
 - **Sprint 6:** CRM → Onboarding automatic flow when lead signs
