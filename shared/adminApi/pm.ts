@@ -1,3 +1,4 @@
+import { getSupabaseAdmin } from "../supabase.js";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { listBenchmarks, savePropertyBilling, seedBenchmarks, type SaveBillingInput } from "../pm/billingPlan.js";
 import { applyContractPrefill } from "../pm/contractPrefill.js";
