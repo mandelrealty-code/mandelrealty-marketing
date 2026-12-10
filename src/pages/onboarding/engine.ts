@@ -2019,10 +2019,10 @@ function detailHTML(u){
     <div class="docs" id="docs-${u.id}">
       <h5>${ic('clipx','sm')}Documents <span class="count">${sdocs.length}</span></h5>
       ${sdocs.length ? `<ul class="doclist">${sdocs.map(({d,i})=>`
-        <li>${ic('file','sm')}<span class="dn">${esc(d.name)}${d.tag==='agreement'?`<span class="doctag">Management Agreement · ${fmt(d.date)}</span>`:''}</span><span class="meta">Uploaded ${fmt(d.date)}</span>
+        <li>${ic('file','sm')}<span class="dn">${esc(d.name)}${d.tag==='agreement'?`<span class="doctag">Management Agreement · ${fmt(d.date)}</span>`:''}</span><span class="meta">${String(d.id||'').startsWith('contract:')?'From client record':'Uploaded '+fmt(d.date)}</span>
           <button class="btn sm" data-act="docView" data-id="${u.id}" data-i="${i}">View</button>
           <button class="btn sm" data-act="docDown" data-id="${u.id}" data-i="${i}">Download</button>
-          ${ro?'':`<button class="iconbtn" data-act="docDel" data-id="${u.id}" data-i="${i}" aria-label="Remove ${esc(d.name)}">${ic('x','sm')}</button>`}</li>`).join('')}</ul>` : ''}
+          ${(ro||String(d.id||'').startsWith('contract:'))?'':`<button class="iconbtn" data-act="docDel" data-id="${u.id}" data-i="${i}" aria-label="Remove ${esc(d.name)}">${ic('x','sm')}</button>`}</li>`).join('')}</ul>` : ''}
       ${ro?'':`<label class="drop">${ic('plus','sm')}Upload PDF<input type="file" accept=".pdf,application/pdf" multiple data-k="docUp" data-id="${u.id}" class="sr"></label>`}
     </div>`;
   const tasks = list.map((t,i)=>{

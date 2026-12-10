@@ -480,9 +480,27 @@ export async function onboardingSnapshot(today: string): Promise<OnboardingSnaps
   for (const u of outUnits) if (u.clientId) u.clientName = clientName.get(u.clientId) ?? "";
   const linkedIds = [...new Set(outUnits.map((u) => u.clientId).filter(Boolean))];
   if (linkedIds.length) {
-    const { data: cs } = await db().from("pm_contracts").select("client_id").in("client_id", linkedIds);
-    const have = new Set(((cs ?? []) as Array<{ client_id: string }>).map((r) => String(r.client_id)));
-    for (const u of outUnits) u.clientContract = have.has(u.clientId);
+    const { data: cs } = await db()
+      .from("pm_contracts")
+      .select("id, client_id, title, filename, signed_on, created_at")
+      .in("client_id", linkedIds)
+      .order("created_at", { ascending: false });
+    const rows = (cs ?? []) as Array<Record<string, unknown>>;
+    for (const u of outUnits) {
+      const mine = rows.filter((r) => String(r.client_id) === u.clientId);
+      u.clientContract = mine.length > 0;
+      // Show the client's contract(s) under the unit's documents. Read-only: removing them happens on the client page.
+      for (const r of mine) {
+        u.docs.push({
+          id: `contract:${String(r.id)}`,
+          name: str(r.title) || str(r.filename) || "Management agreement",
+          url: `/api/admin/pm?resource=contract_url&redirect=1&id=${encodeURIComponent(String(r.id))}`,
+          docType: "agreement",
+          uploadedAt: str(r.signed_on) || str(r.created_at),
+          uploadedBy: "Client record",
+        });
+      }
+    }
   }
   const clients = clientRows.map((c) => ({ id: c.id, name: c.name, email: str(c.email) }));
   const leads: LeadPick[] = leadRows.map((l) => {

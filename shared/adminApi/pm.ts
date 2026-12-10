@@ -581,6 +581,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const url = source
           ? await getContractEditPdfUrl(id)
           : await getContractDownloadUrl(id);
+        if (req.query.redirect === "1") {
+          res.setHeader("Cache-Control", "no-store");
+          res.redirect(302, url);
+          return;
+        }
         return res.status(200).json({ url });
       }
       if (resource === "contract_templates") {
