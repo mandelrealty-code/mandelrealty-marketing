@@ -1,4 +1,5 @@
 import { sendResendEmail } from "./auditEmails.js";
+import { createStaffInviteToken } from "./staffAuth.js";
 import { staffPortalInviteEmail, taskAssignedEmail } from "./emailTemplates.js";
 import { publicSiteOrigin } from "./ownerEmails.js";
 
@@ -12,7 +13,10 @@ export async function sendStaffInviteEmail(input: {
   to: string;
   firstName: string;
   slug: string;
-  tempPassword: string;
+  /** Kept for old callers. The email no longer shows it. */
+  tempPassword?: string;
+  /** staff_users.id. Makes the one-click invite link. */
+  userId: string;
   displayName?: string;
   role?: string;
 }): Promise<{ ok: boolean; message?: string }> {
@@ -23,15 +27,13 @@ export async function sendStaffInviteEmail(input: {
     "Mandel Realty Group <host@mandelrealtygroup.com>";
   const replyTo = process.env.RESEND_REPLY_TO?.trim() || "host@mandelrealtygroup.com";
   const portal = teamPortalUrl(input.slug);
-  const code = input.tempPassword.trim();
-  if (!code) return { ok: false, message: "tempPassword required." };
-  const portalWithCode = `${portal}?code=${encodeURIComponent(code)}`;
+  const inviteLink = `${portal}?invite=${encodeURIComponent(createStaffInviteToken(input.userId))}`;
 
   const html = staffPortalInviteEmail({
     firstName: input.firstName,
     role: input.role?.trim() || "Team member",
     email: input.to,
-    inviteUrl: portalWithCode,
+    inviteUrl: inviteLink,
   });
 
   const roleLabel = input.role?.trim() || "Team member";
@@ -43,13 +45,11 @@ export async function sendStaffInviteEmail(input: {
     `Role: ${roleLabel}`,
     `Email: ${input.to}`,
     "",
-    "Your temporary sign-in code:",
+    "Set up your portal (choose your password):",
     "",
-    `    ${code}`,
+    inviteLink,
     "",
-    `Portal: ${portal}`,
-    "",
-    `Open portal (code ready): ${portalWithCode}`,
+    `This link works for 7 days. After that, sign in at ${portal}`,
     "",
     "Questions? Contact Shane.",
     "— Mandel Realty Group",

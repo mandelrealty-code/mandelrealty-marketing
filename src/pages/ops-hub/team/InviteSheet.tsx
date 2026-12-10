@@ -15,6 +15,7 @@ export const INVITE_ROLE_OPTIONS: {
   { value: "va", optionLabel: "VA (Back Office)", emailLabel: "VA — Back Office" },
   { value: "onboarder", optionLabel: "Onboarder", emailLabel: "Onboarder" },
   { value: "operations", optionLabel: "Operations", emailLabel: "Operations" },
+  { value: "designer", optionLabel: "Designer (furniture and procurement)", emailLabel: "Designer" },
   {
     value: "partner",
     optionLabel: "Partner (roster-only, no login)",

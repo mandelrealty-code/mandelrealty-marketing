@@ -4,6 +4,7 @@ import {
   clearStaffSessionCookie,
   cookieShouldBeSecure,
   createStaffSessionToken,
+  verifyStaffInviteToken,
   getStaffSessionFromRequest,
   staffSessionCookie,
   verifyPassword,
@@ -388,6 +389,35 @@ export default async function handleTeam(req: VercelRequest, res: VercelResponse
         must_change_password: user.must_change_password,
         bootstrap: payload,
       });
+    }
+
+    if (op === "invite_open" || op === "invite_accept") {
+      const slug = str(body.slug);
+      const tok = verifyStaffInviteToken(str(body.token));
+      const user = tok && slug ? await getStaffUserBySlug(slug) : null;
+      if (!tok || !user || user.id !== tok.userId || isStaffLoginBlocked(user)) {
+        return res.status(400).json({ error: "invalid", code: "invalid" });
+      }
+      // The link works until they have chosen a password. After that it is spent.
+      if (!user.must_change_password) {
+        return res.status(400).json({ error: "used", code: "used" });
+      }
+      if (op === "invite_open") {
+        return res.status(200).json({ ok: true, email: user.email, first_name: user.first_name, staff_type: await getStaffType(user.display_name) });
+      }
+      const password = typeof body.password === "string" ? body.password : "";
+      const confirm = typeof body.confirm === "string" ? body.confirm : password;
+      if (password !== confirm) return res.status(400).json({ error: "Passwords do not match." });
+      let updated;
+      try {
+        updated = await setStaffPassword(user.id, password);
+      } catch (e) {
+        return res.status(400).json({ error: e instanceof Error ? e.message : "Could not save password." });
+      }
+      await touchStaffLogin(updated.id);
+      res.setHeader("Set-Cookie", staffSessionCookie(createStaffSessionToken(updated.id), { secure }));
+      const payload = await staffBootstrapAuthed(updated);
+      return res.status(200).json({ ok: true, must_change_password: false, bootstrap: payload });
     }
 
     if (op === "logout") {

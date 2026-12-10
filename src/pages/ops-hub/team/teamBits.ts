@@ -67,6 +67,7 @@ export const STAFF_TYPE_LABEL: Record<string, string> = {
   booker: "Booker",
   appointment_setter: "Appointment setter",
   operations: "Operations",
+  designer: "Designer",
   partner: "Partner",
 };
 
@@ -79,6 +80,7 @@ export const STAFF_TYPE_TONE: Record<string, [number, number]> = {
   booker: [65, 0.14],
   appointment_setter: [255, 0.14],
   operations: [65, 0.14],
+  designer: [330, 0.12],
   partner: [155, 0.13],
 };
 

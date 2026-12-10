@@ -50,6 +50,34 @@ export function createStaffSessionToken(userId: string): string {
   return `${payload}.${sign(payload)}`;
 }
 
+/** One-click invite link: userId.exp.nonce.sig, signed under a different namespace so it can never be used as a session. 7 days. */
+const INVITE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+export function createStaffInviteToken(userId: string): string {
+  const exp = Date.now() + INVITE_MAX_AGE_MS;
+  const nonce = randomBytes(8).toString("base64url");
+  const payload = `${userId}.${exp}.${nonce}`;
+  return `${payload}.${sign("invite:" + payload)}`;
+}
+
+export function verifyStaffInviteToken(token: string | undefined | null): { userId: string } | null {
+  if (!token || !sessionSecret()) return null;
+  const parts = token.split(".");
+  if (parts.length !== 4) return null;
+  const [userId, expStr, nonce, sig] = parts;
+  if (!userId || !expStr || !nonce || !sig) return null;
+  const expected = sign("invite:" + `${userId}.${expStr}.${nonce}`);
+  try {
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  } catch {
+    return null;
+  }
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || Date.now() > exp) return null;
+  return { userId };
+}
+
 export function verifyStaffSessionToken(
   token: string | undefined | null,
 ): { userId: string } | null {

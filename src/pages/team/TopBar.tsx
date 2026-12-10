@@ -7,6 +7,7 @@ function roleLabel(staffType: StaffType | string): string {
   if (staffType === "booker") return "Booker";
   if (staffType === "appointment_setter") return "Appointment setter";
   if (staffType === "operations") return "Operations";
+  if (staffType === "designer") return "Designer";
   return staffType || "Team";
 }
 

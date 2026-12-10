@@ -2271,7 +2271,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             to: email,
             firstName: invited.user.first_name || "there",
             slug: invited.user.slug,
-            tempPassword: invited.tempPassword,
+            userId: invited.user.id,
             displayName: invited.user.display_name,
             role: "Onboarder",
           });
@@ -2358,12 +2358,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             va: "VA — Back Office",
             onboarder: "Onboarder",
             operations: "Operations",
+            designer: "Designer",
             partner: "Partner",
           };
           const staffType = staffTypeRaw.toLowerCase();
           if (!ROLE_EMAIL[staffType]) {
             return res.status(400).json({
-              error: "staff_type required (appointment_setter, booker, va, onboarder, operations, or partner).",
+              error: "staff_type required (appointment_setter, booker, va, onboarder, operations, designer, or partner).",
             });
           }
           const invited = await createOrRefreshStaffInvite({
@@ -2390,7 +2391,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             to: email,
             firstName: invited.user.first_name || "there",
             slug: invited.user.slug,
-            tempPassword: invited.tempPassword,
+            userId: invited.user.id,
             displayName: invited.user.display_name,
             role: ROLE_EMAIL[staffType],
           });

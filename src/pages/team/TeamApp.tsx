@@ -371,6 +371,17 @@ export function TeamApp() {
   });
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  // One-click invite link (?invite=...): Welcome, then Choose password, then signed in. No code to type.
+  const [inviteToken] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get("invite")?.trim() || "";
+    } catch {
+      return "";
+    }
+  });
+  const [invite, setInvite] = useState<{ email: string; first_name: string } | null>(null);
+  const [inviteState, setInviteState] = useState<"idle" | "loading" | "ready" | "used" | "bad">(inviteToken ? "loading" : "idle");
+  const [inviteStep, setInviteStep] = useState<"welcome" | "password">("welcome");
 
 
   const [entries, setEntries] = useState<TimeEntry[]>([]);
@@ -608,6 +619,16 @@ export function TeamApp() {
       setError(e instanceof Error ? e.message : "Could not load portal."),
     );
   }, [slug, refresh]);
+
+  useEffect(() => {
+    if (!inviteToken || !slug) return;
+    teamApi<{ email: string; first_name: string }>("invite_open", { method: "POST", body: { slug, token: inviteToken } })
+      .then((r) => {
+        setInvite({ email: r.email, first_name: r.first_name });
+        setInviteState("ready");
+      })
+      .catch((e) => setInviteState(e instanceof Error && e.message === "used" ? "used" : "bad"));
+  }, [inviteToken, slug]);
 
   useEffect(() => {
     const code = new URLSearchParams(window.location.search).get("code")?.trim();
@@ -919,6 +940,96 @@ export function TeamApp() {
       setBusy(false);
     }
   };
+
+  if (screen === "login" && inviteToken && inviteState !== "idle" && inviteState !== "used") {
+    const accept = async () => {
+      setBusy(true);
+      setError("");
+      try {
+        const data = await teamApi<{ bootstrap: Bootstrap }>("invite_accept", {
+          method: "POST",
+          body: { slug, token: inviteToken, password: newPassword, confirm: confirmPassword },
+        });
+        setBoot({ ...data.bootstrap, session: { authenticated: true, must_change_password: false } });
+        const url = new URL(window.location.href);
+        url.searchParams.delete("invite");
+        window.history.replaceState({}, "", url.pathname + url.search);
+        setScreen("app");
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not save password.");
+      } finally {
+        setBusy(false);
+      }
+    };
+    const rules = [
+      { ok: newPassword.length >= 8, label: "At least 8 characters" },
+      { ok: newPassword.length > 0 && newPassword === confirmPassword, label: "Both passwords match" },
+    ];
+    return (
+      <div className="min-h-screen bg-[#0a0a0a] text-[#f5f5f5] lg:grid lg:min-h-screen lg:grid-cols-[1.15fr_1fr]">
+        <div className="relative h-[220px] overflow-hidden lg:h-auto lg:min-h-screen">
+          <WorkAtmosphere />
+          <div className="absolute left-6 top-6 lg:hidden">
+            <MrgMark />
+          </div>
+        </div>
+        <div className="flex flex-col bg-[#0c0c0c] px-7 pb-8 pt-3 lg:px-[68px] lg:py-16">
+          <div className="mb-8 hidden lg:block">
+            <MrgMark />
+          </div>
+          <div className="flex flex-1 flex-col justify-center gap-8">
+            {inviteState === "loading" ? <p className="text-[#9a9590]">Opening your invite…</p> : null}
+            {inviteState === "bad" ? (
+              <div className="flex flex-col gap-3">
+                <h1 className="text-[30px] font-semibold leading-[1.08] tracking-tight">This invite link isn&apos;t working</h1>
+                <p className="max-w-[40ch] text-[14px] text-[#9a9590]">It may have expired or been copied wrongly. Ask Shane or Ryan to send you a new invite.</p>
+              </div>
+            ) : null}
+            {inviteState === "ready" && inviteStep === "welcome" ? (
+              <>
+                <div className="flex flex-col gap-3">
+                  <h1 className="text-[30px] font-semibold leading-[1.08] tracking-tight lg:text-[40px]">Welcome, {invite?.first_name || firstName}</h1>
+                  <p className="max-w-[36ch] text-[14px] text-[#9a9590] lg:text-base">Your Mandel Realty team portal</p>
+                </div>
+                <div className="flex flex-col gap-5">
+                  <Field label="Email">
+                    <UnderlineInput type="email" value={invite?.email || ""} readOnly />
+                  </Field>
+                  <GoldButton onClick={() => setInviteStep("password")}>Continue</GoldButton>
+                </div>
+              </>
+            ) : null}
+            {inviteState === "ready" && inviteStep === "password" ? (
+              <>
+                <div className="flex flex-col gap-3">
+                  <h1 className="text-[30px] font-semibold leading-[1.08] tracking-tight lg:text-[40px]">Choose your password</h1>
+                  <p className="max-w-[36ch] text-[14px] text-[#9a9590] lg:text-base">You&apos;ll be signed in right after.</p>
+                </div>
+                <div className="flex flex-col gap-5">
+                  <Field label="New password">
+                    <UnderlineInput type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
+                  </Field>
+                  <Field label="Confirm password">
+                    <UnderlineInput type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" />
+                  </Field>
+                  <ul className="flex flex-col gap-1 text-[12px]">
+                    {rules.map((r) => (
+                      <li key={r.label} className={r.ok ? "text-[#7fbf9a]" : "text-[#6f6a65]"}>{r.ok ? "✓" : "○"} {r.label}</li>
+                    ))}
+                  </ul>
+                  {error ? <p className="text-sm text-[#cf7f7b]">{error}</p> : null}
+                  <GoldButton disabled={busy || !rules.every((r) => r.ok)} onClick={accept}>
+                    {busy ? "Saving…" : "Create password and sign in"}
+                  </GoldButton>
+                </div>
+              </>
+            ) : null}
+          </div>
+          <p className="mt-8 text-[11px] uppercase tracking-[0.14em] text-[#4a4744]">Mandel Realty Group · Team portal</p>
+        </div>
+      </div>
+    );
+  }
 
   if (screen === "login") {
     return (
