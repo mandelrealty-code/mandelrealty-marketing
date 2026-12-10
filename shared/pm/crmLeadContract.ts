@@ -747,6 +747,66 @@ export async function loadMagicSignPayload(token: string): Promise<
   };
 }
 
+
+/**
+ * After a CRM contract is signed: make sure the client exists, open the onboarding unit from the lead,
+ * and put a "call for handoff details" task on the dashboard. Safe to run twice (skips if a unit exists).
+ */
+async function autoStartOnboarding(lead: LeadRow, knownClientId: string, clientName: string, contractId: string): Promise<void> {
+  const fresh = (await getLeadById(lead.id).catch(() => null)) || lead;
+  if (fresh.onboarding_unit_id) return;
+  const address = String(fresh.address || "").trim();
+  let clientId = knownClientId;
+  if (!clientId) {
+    const made = await createPmClient({ name: clientName, email: fresh.email || "", phone: fresh.phone || "" });
+    clientId = made.id;
+    await setContractClientId(contractId, clientId).catch(() => null);
+    await updateLeadCrm(fresh.id, { clientId }).catch(() => null);
+  }
+  const { createDashboardAction, resolveShanePartnerId } = await import("../adminApi/dashboard.js");
+  const shaneId = await resolveShanePartnerId();
+  if (!address) {
+    await createDashboardAction({
+      type: "follow_up",
+      partnerId: shaneId,
+      leadId: fresh.id,
+      title: "Start onboarding: " + clientName,
+      body: clientName + " signed, but the CRM has no property address. Call them for the address and handoff details, then start onboarding.",
+    });
+    return;
+  }
+  if (fresh.status !== "won") await updateLeadCrm(fresh.id, { status: "won" });
+  const { addUnit } = await import("./onboardingStore.js");
+  const today = new Date().toISOString().slice(0, 10);
+  const unit = await addUnit(
+    {
+      address,
+      type: "",
+      owner: clientName,
+      assignee: "",
+      plan: String(fresh.plan || "").trim() || undefined,
+      ownerEmail: fresh.email || undefined,
+      ownerPhone: fresh.phone || undefined,
+      leadSource: fresh.source || undefined,
+      referredBy: fresh.referred_by || undefined,
+      bookedBy: fresh.booked_by || undefined,
+      closedBy: fresh.closed_by || undefined,
+      contractStatus: "signed",
+      clientId,
+      leadId: fresh.id,
+    },
+    today,
+  );
+  await createDashboardAction({
+    type: "follow_up",
+    partnerId: shaneId,
+    leadId: fresh.id,
+    title: "Call " + clientName + " for handoff details",
+    body: "Onboarding started for " + address + ". Get access, wifi, alarm, parking and known issues on the call, then add them on the unit.",
+  });
+  void unit;
+}
+
 export async function completeMagicSign(input: {
   token: string;
   signature_data_url: string;
@@ -814,6 +874,12 @@ export async function completeMagicSign(input: {
     });
   } catch {
     /* signing succeeded even if dashboard action fails */
+  }
+  // Signed contract = start onboarding on its own, so nobody has to remember. Never throws.
+  if (lead) {
+    await autoStartOnboarding(lead, clientId, clientName, signed.id).catch((e) => {
+      console.warn("[magic-sign] auto onboarding failed:", e instanceof Error ? e.message : e);
+    });
   }
   const signedOnLabel = signed.signed_on || new Date().toISOString().slice(0, 10);
   const clientEmail =
