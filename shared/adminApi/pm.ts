@@ -2173,7 +2173,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (op === "create_stravo_property") {
           const unitId = unit || str(body.unitId);
           if (!unitId) return res.status(400).json({ error: "unit_id required." });
-          const { data: row } = await getSupabaseAdmin()
+          const { data: row } = await getSupabaseAdmin()!
             .from("onboarding_units")
             .select("address, hospitable_property_id")
             .eq("id", unitId)
