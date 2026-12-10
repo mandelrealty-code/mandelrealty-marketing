@@ -311,6 +311,23 @@ export default async function handleTeam(req: VercelRequest, res: VercelResponse
         return res.status(200).json(await onboarderChecklist(unitId));
       }
 
+      if (op === "design_projects" || op === "design_project" || op === "design_inputs") {
+        const user = await requireStaff(req, res);
+        if (!user) return;
+        if ((await getStaffType(user.display_name)) !== "designer") return res.status(403).json({ error: "Designers only." });
+        const ds = await import("./pm/designStore.js");
+        const actor = { role: "designer" as const, name: user.display_name };
+        const pid = str(req.query.id);
+        try {
+          if (op === "design_projects") return res.status(200).json({ projects: await ds.listProjects(actor) });
+          if (!pid) return res.status(400).json({ error: "id required." });
+          if (op === "design_inputs") return res.status(200).json(await ds.projectInputs(pid, actor));
+          return res.status(200).json(await ds.getProject(pid, actor));
+        } catch (e) {
+          return res.status(404).json({ error: e instanceof Error ? e.message : "Not found." });
+        }
+      }
+
       if (op === "onboarder_scorecard") {
         const user = await requireStaff(req, res);
         if (!user) return;
@@ -322,6 +339,22 @@ export default async function handleTeam(req: VercelRequest, res: VercelResponse
 
     if (req.method !== "POST") {
       return res.status(405).json({ error: "Method not allowed." });
+    }
+
+    if (op === "design_do") {
+      const user = await requireStaff(req, res);
+      if (!user) return;
+      if ((await getStaffType(user.display_name)) !== "designer") return res.status(403).json({ error: "Designers only." });
+      const ds = await import("./pm/designStore.js");
+      // A designer can never create, approve, flag or archive. Those are partner actions.
+      const dop = str(body.action);
+      const allowed = ["update_project", "start_review", "start_report", "add_line", "update_line", "delete_line", "set_option", "submit", "set_order"];
+      if (!allowed.includes(dop)) return res.status(403).json({ error: "Not allowed." });
+      try {
+        return res.status(200).json(await ds.runDesignOp(dop, body, { role: "designer", name: user.display_name }));
+      } catch (e) {
+        return res.status(400).json({ error: e instanceof Error ? e.message : "Could not save." });
+      }
     }
 
     if (op === "login") {

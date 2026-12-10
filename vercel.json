@@ -139,6 +139,10 @@
       "destination": "/api/admin?section=sign"
     },
     {
+      "source": "/api/design",
+      "destination": "/api/admin?section=design_client"
+    },
+    {
       "source": "/robots.txt",
       "has": [{ "type": "host", "value": "admin.mandelrealtygroup.com" }],
       "destination": "/admin-robots.txt"

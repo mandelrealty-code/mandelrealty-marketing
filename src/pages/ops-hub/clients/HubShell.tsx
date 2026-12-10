@@ -24,6 +24,7 @@ const NAV: NavGroup[] = [
       { id: "crm", icon: "users", label: "CRM" },
       { id: "clients", icon: "brief", label: "Clients" },
       { id: "reports", icon: "rep", label: "Reports" },
+      { id: "design", icon: "sofa", label: "Design" },
       { id: "revenue", icon: "chart", label: "Revenue" },
     ],
   },

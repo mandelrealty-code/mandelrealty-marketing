@@ -16,6 +16,7 @@ import { OwnerApp } from "./pages/owner/OwnerApp";
 import { TeamApp } from "./pages/team/TeamApp";
 import { PublicSopHub } from "./pages/sop/PublicSopHub";
 import { SignPage } from "./pages/sign/SignPage";
+import { ClientDesignPage } from "./pages/design/ClientDesignPage";
 
 function isAdminHostname(hostname: string): boolean {
   const host = hostname.toLowerCase();
@@ -50,6 +51,9 @@ export default function App() {
   if (adminHost) {
     if (path === "/sign") {
       return <SignPage />;
+    }
+    if (path === "/design") {
+      return <ClientDesignPage />;
     }
     const preview = new URLSearchParams(window.location.search).get("preview");
     if ((path === "/owner" || path.startsWith("/owner/")) && preview) {

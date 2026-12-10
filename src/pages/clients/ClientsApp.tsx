@@ -13,6 +13,7 @@ import CrmApp, { type CrmLeadForClient } from "../crm-hub/CrmApp";
 import DashboardApp from "../dashboard/DashboardApp";
 import OnboardingApp from "../onboarding/OnboardingApp";
 import ReportsApp from "../reports/ReportsApp";
+import DesignApp from "../design/DesignApp";
 import { PaneBoundary } from "../ops-hub/clients/PaneBoundary";
 
 const CopilotApp = lazy(() => import("../copilot/CopilotApp"));
@@ -93,7 +94,7 @@ function MovedToCopilot({ screen }: { screen: "tasks" | "reviews" }) {
 
 type Tab = "tasks" | "reviews" | "clients" | "properties" | "month" | "sops" | "employees" | "settings";
 
-type ShellModePane = "dashboard" | "crm" | "onboarding" | "reports" | "copilot";
+type ShellModePane = "dashboard" | "crm" | "onboarding" | "reports" | "design" | "copilot";
 
 type Props = {
   onModeChange: (mode: AdminProductMode, patch?: Partial<AdminRoute>) => void;
@@ -278,6 +279,7 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
         route.mode === "crm" ||
         route.mode === "onboarding" ||
         route.mode === "reports" ||
+        route.mode === "design" ||
         route.mode === "copilot"
         ? [route.mode]
         : ["dashboard"],
@@ -2528,6 +2530,7 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
     route.mode === "crm" ||
     route.mode === "onboarding" ||
     route.mode === "reports" ||
+        route.mode === "design" ||
     route.mode === "copilot"
   ) {
     visitedModes.current.add(route.mode);
@@ -2547,6 +2550,7 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
     route.mode === "crm" ||
     route.mode === "onboarding" ||
     route.mode === "reports" ||
+        route.mode === "design" ||
     route.mode === "copilot" ||
     (route.mode === "ops" && opsHubTab);
 
@@ -2574,7 +2578,7 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
           <HubShell
             active={hubActiveFromRoute(route)}
             onNavigate={(id) => {
-              if (id === "dashboard" || id === "crm" || id === "onboarding" || id === "reports" || id === "copilot") {
+              if (id === "dashboard" || id === "crm" || id === "onboarding" || id === "reports" || id === "design" || id === "copilot") {
                 navigateHub(hubHost, id);
                 return;
               }
@@ -2696,6 +2700,7 @@ export default function ClientsApp({ onModeChange, route, setRoute, onLogout, da
                 )
               : null}
             {modePane("reports", <ReportsApp />)}
+            {modePane("design", <DesignApp />)}
             {modePane(
               "copilot",
               <Suspense

@@ -8,6 +8,7 @@ const PATHS: Record<IconName, string> = {
   building: "<rect x=\"4\" y=\"3\" width=\"11\" height=\"18\" rx=\"1\"/><path d=\"M15 9h5v12h-5\"/><path d=\"M8 7h3M8 11h3M8 15h3\"/>",
   team: "<circle cx=\"12\" cy=\"7\" r=\"3\"/><circle cx=\"5\" cy=\"10\" r=\"2.2\"/><circle cx=\"19\" cy=\"10\" r=\"2.2\"/><path d=\"M6.5 20c0-3.3 2.4-5.5 5.5-5.5s5.5 2.2 5.5 5.5\"/><path d=\"M1.5 19c0-2.3 1.4-3.9 3.5-4.2M22.5 19c0-2.3-1.4-3.9-3.5-4.2\"/>",
   brief: "<rect x=\"3\" y=\"7\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2\"/><path d=\"M3 12.5h18\"/>",
+  sofa: "<path d=\"M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3\"/><path d=\"M3 11h18v6H3zM5 17v2M19 17v2\"/>",
   rep: "<path d=\"M6 3h9l3 3v15H6z\"/><path d=\"M9 17v-4M12 17v-7M15 17v-2\"/>",
   chart: "<path d=\"M4 4v16h16\"/><path d=\"M8 16v-4M12 16V8M16 16v-6\"/>",
   spark: "<path d=\"M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z\"/><path d=\"M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z\"/>",

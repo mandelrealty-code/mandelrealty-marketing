@@ -8,6 +8,7 @@ import { filterRecentBadReviews } from "../../../shared/reviewRecency";
 import type { StaffType } from "../../../shared/pm/teamStore";
 import { MrgMark } from "../owner/OwnerChrome";
 import { CoordinatorPortal } from "./CoordinatorPortal";
+import { DesignerPortal } from "./DesignerPortal";
 import { OnboarderPortal } from "./OnboarderPortal";
 import { SetterPortal } from "./SetterPortal";
 import { VAPortal } from "./VAPortal";
@@ -1038,6 +1039,9 @@ export function TeamApp() {
   }
   if (staffType === "va") {
     return <VAPortal user={portalUser} staffType={staffType} />;
+  }
+  if (staffType === "designer") {
+    return <DesignerPortal user={portalUser} />;
   }
   if (staffType === "onboarder") {
     return <OnboarderPortal user={portalUser} staffType={staffType} />;

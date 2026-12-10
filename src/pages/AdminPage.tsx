@@ -630,7 +630,7 @@ export function AdminPage() {
       meta.content = "noindex, nofollow";
       document.head.appendChild(meta);
     }
-    if (CRM_HUB || route.mode === "copilot" || route.mode === "onboarding" || route.mode === "reports" || route.mode === "dashboard") {
+    if (CRM_HUB || route.mode === "copilot" || route.mode === "onboarding" || route.mode === "reports" || route.mode === "design" || route.mode === "dashboard") {
       void fetch("/api/admin/session?op=check", { method: "POST", credentials: "include" })
         .then((res) => setAuthed(res.ok))
         .catch(() => setAuthed(false));
@@ -1467,6 +1467,7 @@ export function AdminPage() {
         route.mode === "copilot" ||
         route.mode === "onboarding" ||
         route.mode === "reports" ||
+        route.mode === "design" ||
         route.mode === "dashboard"
       ) {
         setAuthed(true);
@@ -1842,6 +1843,7 @@ export function AdminPage() {
     productMode === "crm" ||
     productMode === "onboarding" ||
     productMode === "reports" ||
+    productMode === "design" ||
     productMode === "copilot" ||
     productMode === "dashboard"
   ) {

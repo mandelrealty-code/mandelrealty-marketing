@@ -11,6 +11,7 @@ import handleQbo from "../shared/adminApi/qbo.js";
 import handleSession from "../shared/adminApi/session.js";
 import handleSettings from "../shared/adminApi/settings.js";
 import handleSign from "../shared/adminApi/sign.js";
+import handleDesignClient from "../shared/adminApi/designClient.js";
 import { rejectIfNotAdminHost } from "../shared/adminHost.js";
 
 /** Hobby allows 5 minutes. Opening the live browser needs more than a minute. */
@@ -38,6 +39,7 @@ function sectionOf(req: VercelRequest): string {
   if (url.includes("copilot")) return "copilot";
   if (url.includes("dashboard")) return "dashboard";
   if (url.includes("leads")) return "leads";
+  if (url.includes("section=design_client")) return "design_client";
   if (url.includes("/sign") || url.includes("section=sign")) return "sign";
 
   // Clients app hits /api/admin/pm?resource=… — after rewrite section=pm is preferred
@@ -76,6 +78,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return handleOpsHubWebhook(req, res);
     case "sign":
       return handleSign(req, res);
+    case "design_client":
+      return handleDesignClient(req, res);
     default:
       return res.status(404).json({ error: "Unknown admin section." });
   }

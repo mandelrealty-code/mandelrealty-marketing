@@ -21,6 +21,7 @@ const PAGES: Array<[string, IconName, string]> = [
   ["CRM", "users", "/crm"],
   ["Clients", "brief", "/ops/clients"],
   ["Reports", "rep", "/reports"],
+  ["Design", "sofa", "/design"],
   ["Revenue", "chart", "/ops/month"],
   ["Month end", "mail", "/ops/month/end"],
   ["Copilot", "spark", "/copilot"],

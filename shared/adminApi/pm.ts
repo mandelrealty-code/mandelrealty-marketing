@@ -676,6 +676,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
         return res.status(200).json({ tasks });
       }
+      if (resource === "design") {
+        const ds = await import("../pm/designStore.js");
+        const actor = { role: "partner" as const, name: "Shane" };
+        const pid = typeof req.query.id === "string" ? req.query.id.trim() : "";
+        const view = typeof req.query.view === "string" ? req.query.view : "";
+        if (view === "ledger") return res.status(200).json({ rows: await ds.ledger() });
+        if (view === "designers") return res.status(200).json({ designers: await ds.designerNames() });
+        if (view === "units") return res.status(200).json({ units: await ds.unitsForDesign() });
+        if (pid && view === "inputs") return res.status(200).json(await ds.projectInputs(pid, actor));
+        if (pid) return res.status(200).json(await ds.getProject(pid, actor));
+        return res.status(200).json({ projects: await ds.listProjects(actor) });
+      }
       if (resource === "reports") {
         /* Reports tab (Report 1): partners only, like everything behind this admin session. */
         const id = typeof req.query.id === "string" ? req.query.id.trim() : "";
@@ -1893,6 +1905,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (!id) return res.status(400).json({ error: "id required." });
           await deletePmTask(id);
           return res.status(200).json({ ok: true });
+        }
+      }
+
+      if (resource === "design") {
+        const ds = await import("../pm/designStore.js");
+        let by = "Shane";
+        try {
+          const partner = await loadPartnerFromSessionToken(getSessionFromRequest(req.headers.cookie));
+          by = (partner?.name || "").trim().split(/\s+/)[0] || "Shane";
+        } catch {
+          by = "Shane";
+        }
+        try {
+          return res.status(200).json(await ds.runDesignOp(str(body.op), body, { role: "partner", name: by }));
+        } catch (e) {
+          return res.status(400).json({ error: e instanceof Error ? e.message : "Could not save." });
         }
       }
 

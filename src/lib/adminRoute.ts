@@ -122,6 +122,10 @@ export function parseAdminRoute(
     return emptyAdminRoute("reports");
   }
 
+  if (parts[0] === "design") {
+    return emptyAdminRoute("design");
+  }
+
   /* Bare /settings always opens OPS settings — never CRM. */
   if (parts[0] === "settings") {
     return { ...emptyAdminRoute("ops"), opsTab: "settings" };
@@ -180,6 +184,7 @@ export function adminPath(route: AdminRoute): string {
   if (route.mode === "copilot") return "/copilot";
   if (route.mode === "onboarding") return "/onboarding";
   if (route.mode === "reports") return "/reports";
+  if (route.mode === "design") return "/design";
   if (route.mode === "crm") {
     if (route.leadId) return `/crm/lead/${encodeURIComponent(route.leadId)}`;
     if (route.crmTab === "contacts") return "/crm";
