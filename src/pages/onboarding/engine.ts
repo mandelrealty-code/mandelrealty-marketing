@@ -1052,7 +1052,7 @@ function specById(u,id){
       if(k==='airbnb'||k==='hosp'){
         const h=u.handoff; if(k==='airbnb') h.airbnbUrl=v||''; else h.hospId=v||'';
         refreshStatus(u,true); renderPipeline();
-        return Promise.resolve(host.act('update_unit',{unit_id:u.id, [k==='airbnb'?'airbnb_url':'hospitable_property_id']: v||null})).catch(e=>host.onError?.(e));
+        return Promise.resolve(host.act('update_unit',{unit_id:u.id, [k==='airbnb'?'airbnb_url':'hospitable_property_id']: v||null})).then(r=>{ if(r&&r.stravo==='failed') toast('Saved, but could not attach it to the Stravo property: '+(r.stravo_error||'unknown error')); else if(r&&r.stravo==='attached') toast('Hospitable ID attached to the Stravo property'); }).catch(e=>host.onError?.(e));
       }
       return saveField(u, fkey('software',k), isBlank(v)?null:{v}, `Software Setup: ${p[1]}`);
     }};

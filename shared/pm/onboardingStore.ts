@@ -1188,13 +1188,31 @@ async function matchClientId(explicit: string, email: string, name: string): Pro
   return null;
 }
 
-export async function updateUnitFields(unitId: string, patch: Record<string, unknown>) {
+export async function updateUnitFields(unitId: string, patch: Record<string, unknown>): Promise<{ stravo?: "attached" | "failed"; stravo_error?: string }> {
   const { error } = await db()
     .from("onboarding_units")
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq("id", unitId);
   if (error) throw missing(error);
   await logHistory(unitId, patch.client_id !== undefined ? (patch.client_id ? "Linked to client" : "Unlinked from client") : "Unit updated", Object.keys(patch).join(", "));
+
+  /* The Hospitable id arrives at the end of onboarding. If this unit already has a Stravo property, attach the id
+     to it so Stravo keeps one property per unit. A failure never blocks the save; it is reported and logged. */
+  const hid = str(patch.hospitable_property_id);
+  if (!hid) return {};
+  const { data: u } = await db().from("onboarding_units").select("cleaner_property_id, address").eq("id", unitId).maybeSingle();
+  const hubId = str((u as { cleaner_property_id?: string } | null)?.cleaner_property_id);
+  if (!hubId) return {};
+  try {
+    const { attachHospitableToCleaner } = await import("./cleanerHubSync.js");
+    const r = await attachHospitableToCleaner({ hub_property_id: hubId, hospitable_property_id: hid, name: str((u as { address?: string }).address), address: str((u as { address?: string }).address) });
+    await logHistory(unitId, "Hospitable id attached to the Stravo property", r.removed_duplicates ? `${r.removed_duplicates} duplicate Stravo propert${r.removed_duplicates === 1 ? "y" : "ies"} with the same Hospitable id removed` : "No duplicate created");
+    return { stravo: "attached" };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Could not reach the cleaner app.";
+    await logHistory(unitId, "Could not attach the Hospitable id to Stravo", msg).catch(() => undefined);
+    return { stravo: "failed", stravo_error: msg };
+  }
 }
 
 /** An edit made on the schedule: a task-derived item changes its task; a hand-scheduled one changes its own row. */

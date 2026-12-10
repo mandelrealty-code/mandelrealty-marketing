@@ -2155,8 +2155,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           for (const k of allowed) {
             if (body[k] !== undefined) patch[k] = body[k];
           }
-          if (Object.keys(patch).length) await updateOnboardingUnitFields(unit, patch);
-          return res.status(200).json({ ok: true });
+          const sync = Object.keys(patch).length ? await updateOnboardingUnitFields(unit, patch) : {};
+          return res.status(200).json({ ok: true, ...sync });
         }
         if (op === "review_send" || op === "review_waive" || op === "golive_tick" || op === "golive_signoff" || op === "procurement") {
           if (!unit) return res.status(400).json({ error: "unit_id required." });

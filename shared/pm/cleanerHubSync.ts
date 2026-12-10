@@ -176,3 +176,46 @@ export async function createCleanerPropertyForUnit(input: {
   if (!pid) throw new Error("The cleaner app did not return a property id.");
   return { property_id: pid, created: Boolean(data.created) };
 }
+
+/**
+ * A unit that already has a Stravo property just got its Hospitable id (the very end of onboarding).
+ * Attach the id to THAT property so Stravo never ends up with a second one. keep_name stops the sync
+ * from renaming a property someone already renamed in Stravo.
+ */
+export async function attachHospitableToCleaner(input: {
+  hub_property_id: string;
+  hospitable_property_id: string;
+  name: string;
+  address: string;
+}): Promise<{ property_id: string; removed_duplicates: number }> {
+  if (parityEnabled()) {
+    captureCleaner();
+    throw new Error("Parity mode does not call the cleaner app. Nothing was sent.");
+  }
+  const key = cleanerSyncKey();
+  if (!key) throw new Error("CLEANER_HUB_SYNC_KEY is not set on Admin.");
+  const anon = cleanerAnonKey();
+  const headers: Record<string, string> = { "Content-Type": "application/json", "x-api-key": key };
+  if (anon) {
+    headers.Authorization = `Bearer ${anon}`;
+    headers.apikey = anon;
+  }
+  const res = await fetch(cleanerSyncUrl(), {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      action: "upsert_property",
+      hub_property_id: input.hub_property_id,
+      hospitable_property_id: input.hospitable_property_id,
+      name: input.name,
+      address: input.address || "",
+      keep_name: true,
+    }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { error?: string; property_id?: string; removed_duplicates?: unknown[] };
+  if (!res.ok) throw new Error(data.error || `The cleaner app refused it (${res.status}).`);
+  const pid = String(data.property_id || "").trim();
+  if (!pid) throw new Error("The cleaner app did not return a property id.");
+  if (pid !== input.hub_property_id) throw new Error("The cleaner app attached the Hospitable id to a different property. Check Stravo for a duplicate.");
+  return { property_id: pid, removed_duplicates: Array.isArray(data.removed_duplicates) ? data.removed_duplicates.length : 0 };
+}
