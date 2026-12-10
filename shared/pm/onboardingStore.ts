@@ -199,6 +199,8 @@ export type OnboardingUnitView = {
   /** The MRG client this unit belongs to (pm_clients). Empty until linked. */
   clientId: string;
   clientName: string;
+  /** The linked client already has a contract on file (Clients → Contracts). */
+  clientContract: boolean;
   leadSource: string;
   ownerEmail: string;
   referredBy: string;
@@ -457,6 +459,7 @@ export async function onboardingSnapshot(today: string): Promise<OnboardingSnaps
       leadName: "",
       clientId: u.client_id ? String(u.client_id) : "",
       clientName: "",
+      clientContract: false,
       leadSource: str(u.lead_source),
       ownerEmail: str(u.owner_email),
       referredBy: str(u.referred_by),
@@ -475,6 +478,12 @@ export async function onboardingSnapshot(today: string): Promise<OnboardingSnaps
   const clientRows = await listPmClients().catch(() => []);
   const clientName = new Map(clientRows.map((c) => [c.id, c.name]));
   for (const u of outUnits) if (u.clientId) u.clientName = clientName.get(u.clientId) ?? "";
+  const linkedIds = [...new Set(outUnits.map((u) => u.clientId).filter(Boolean))];
+  if (linkedIds.length) {
+    const { data: cs } = await db().from("pm_contracts").select("client_id").in("client_id", linkedIds);
+    const have = new Set(((cs ?? []) as Array<{ client_id: string }>).map((r) => String(r.client_id)));
+    for (const u of outUnits) u.clientContract = have.has(u.clientId);
+  }
   const clients = clientRows.map((c) => ({ id: c.id, name: c.name, email: str(c.email) }));
   const leads: LeadPick[] = leadRows.map((l) => {
     const stage = crmStage(l.status);

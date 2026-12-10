@@ -518,6 +518,7 @@ function applyHostData(data){
       leadName: u.leadName || '',
       clientId: u.clientId || '',
       clientName: u.clientName || '',
+      clientContract: !!u.clientContract,
       leadSource: u.leadSource || '',
       email: u.ownerEmail || '',
       referredBy: u.referredBy || '',
@@ -1870,7 +1871,7 @@ function factsRow(u){
     <span>Hospitable ID: ${h.hospId?`<b>${esc(h.hospId)}</b>`:'<span class="meta">Not yet set</span>'}</span>
     <span>Airbnb: ${h.airbnbUrl?`<a class="applink" style="margin:0" href="${esc(h.airbnbUrl)}" target="_blank" rel="noopener">Open listing →</a>`:'<span class="meta">Not yet set</span>'}</span>
     ${fipBad?`<span class="chip warnchip">${ic('alert','sm')}FIP needs active STR permit</span>`:''}
-    ${u.docs.some(d=>d.tag==='agreement')?'':`<span class="chip amberchip">${ic('alert','sm')}No management agreement on file</span>`}
+    ${(u.docs.some(d=>d.tag==='agreement')||u.clientContract)?'':`<span class="chip amberchip">${ic('alert','sm')}No management agreement on file</span>`}
   </div>`;
 }
 /* sensitive values are masked until revealed (per session, not stored) */
