@@ -59,7 +59,7 @@ export function createStaffInviteToken(userId: string): string {
   return `${payload}.${sign("invite:" + payload)}`;
 }
 
-export function verifyStaffInviteToken(token: string | undefined | null): { userId: string } | null {
+export function verifyStaffInviteToken(token: string | undefined | null): { userId: string; expired: boolean } | null {
   if (!token || !sessionSecret()) return null;
   const parts = token.split(".");
   if (parts.length !== 4) return null;
@@ -74,8 +74,41 @@ export function verifyStaffInviteToken(token: string | undefined | null): { user
     return null;
   }
   const exp = Number(expStr);
-  if (!Number.isFinite(exp) || Date.now() > exp) return null;
-  return { userId };
+  if (!Number.isFinite(exp)) return null;
+  return { userId, expired: Date.now() > exp };
+}
+
+/** Password reset link: one hour, and it dies the moment the password changes (the fingerprint is of the current hash). */
+const RESET_MAX_AGE_MS = 60 * 60 * 1000;
+function hashFingerprint(passwordHash: string): string {
+  return createHmac("sha256", sessionSecret()).update("reset-fp:" + passwordHash).digest("base64url").slice(0, 10);
+}
+export function createStaffResetToken(userId: string, passwordHash: string): string {
+  const exp = Date.now() + RESET_MAX_AGE_MS;
+  const nonce = randomBytes(8).toString("base64url");
+  const payload = `${userId}.${exp}.${nonce}.${hashFingerprint(passwordHash)}`;
+  return `${payload}.${sign("reset:" + payload)}`;
+}
+export function verifyStaffResetToken(
+  token: string | undefined | null,
+  currentPasswordHash: string,
+): { userId: string; expired: boolean; used: boolean } | null {
+  if (!token || !sessionSecret()) return null;
+  const parts = token.split(".");
+  if (parts.length !== 5) return null;
+  const [userId, expStr, nonce, fp, sig] = parts;
+  if (!userId || !expStr || !nonce || !fp || !sig) return null;
+  const expected = sign("reset:" + `${userId}.${expStr}.${nonce}.${fp}`);
+  try {
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  } catch {
+    return null;
+  }
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp)) return null;
+  return { userId, expired: Date.now() > exp, used: fp !== hashFingerprint(currentPasswordHash) };
 }
 
 export function verifyStaffSessionToken(

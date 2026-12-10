@@ -1,6 +1,6 @@
 import { sendResendEmail } from "./auditEmails.js";
-import { createStaffInviteToken } from "./staffAuth.js";
-import { staffPortalInviteEmail, taskAssignedEmail } from "./emailTemplates.js";
+import { createStaffInviteToken, createStaffResetToken } from "./staffAuth.js";
+import { staffPasswordResetEmail, staffPortalInviteEmail, taskAssignedEmail } from "./emailTemplates.js";
 import { publicSiteOrigin } from "./ownerEmails.js";
 
 export function teamPortalUrl(slug: string, path = ""): string {
@@ -115,4 +115,27 @@ export async function sendTaskAssignedEmail(input: {
     "— Mandel Realty Group",
   ].join("\n");
   return sendResendEmail({ apiKey, from, to: [input.to], subject, html, text, replyTo });
+}
+
+export async function sendStaffResetEmail(input: {
+  to: string;
+  firstName: string;
+  slug: string;
+  userId: string;
+  passwordHash: string;
+}): Promise<{ ok: boolean; message?: string }> {
+  const apiKey = process.env.RESEND_API_KEY?.trim() || "";
+  if (!apiKey) return { ok: false, message: "RESEND_API_KEY not configured." };
+  const from = process.env.RESEND_FROM?.trim() || "Mandel Realty Group <host@mandelrealtygroup.com>";
+  const replyTo = process.env.RESEND_REPLY_TO?.trim() || "host@mandelrealtygroup.com";
+  const link = `${teamPortalUrl(input.slug)}?reset=${encodeURIComponent(createStaffResetToken(input.userId, input.passwordHash))}`;
+  return sendResendEmail({
+    apiKey,
+    from,
+    to: [input.to],
+    subject: "Reset your MRG team portal password",
+    html: staffPasswordResetEmail({ firstName: input.firstName, resetUrl: link }),
+    text: [`Hi ${input.firstName},`, "", "Choose a new password for your MRG team portal:", "", link, "", "This link works for 1 hour. If you did not ask for it, ignore this email.", "— Mandel Realty Group"].join("\n"),
+    replyTo,
+  });
 }

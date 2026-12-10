@@ -124,6 +124,16 @@ ${ctaButton(data.inviteUrl, "Set up my account →")}
 <p style="margin:0px 0 6px;font-size:13px;line-height:1.5;color:#6b6b6b;">Questions? Contact Shane.</p>`);
 }
 
+/** Staff · Password reset (link works one hour) */
+export function staffPasswordResetEmail(data: { firstName: string; resetUrl: string }): string {
+  const first = esc(data.firstName.trim() || "there");
+  return emailShell(`
+<h1 style="margin:0 0 16px;font-size:24px;font-weight:700;color:#1a1a1a;line-height:1.3;">Hi ${first},</h1>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#3a3a3a;">We got a request to reset your team portal password. Use the button below to choose a new one.</p>
+${ctaButton(data.resetUrl, "Choose a new password →")}
+<p style="margin:0px 0 6px;font-size:13px;line-height:1.5;color:#6b6b6b;">This link works for 1 hour. If you did not ask for it, you can ignore this email and your password stays the same.</p>`);
+}
+
 /** Variant 4 — Staff · Task assigned */
 export function taskAssignedEmail(data: {
   firstName: string;

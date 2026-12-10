@@ -1,3 +1,4 @@
+import PortalAuth from "./PortalAuth";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { TasksBoard, type BoardApi, type BoardPayload } from "../tasks/TasksBoard";
 import {
@@ -319,33 +320,6 @@ function BrandedDateTimeInput(props: React.InputHTMLAttributes<HTMLInputElement>
   );
 }
 
-function WorkAtmosphere() {
-  return (
-    <div className="relative h-full min-h-full w-full overflow-hidden bg-[#14110c]" aria-hidden>
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_30%_20%,rgba(196,163,90,0.18),transparent_55%)]" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_80%_90%,rgba(196,163,90,0.08),transparent_45%)]" />
-      <div
-        className="absolute inset-0 opacity-[0.05]"
-        style={{
-          backgroundImage:
-            "linear-gradient(#c4a35a 1px, transparent 1px), linear-gradient(90deg, #c4a35a 1px, transparent 1px)",
-          backgroundSize: "40px 40px",
-        }}
-      />
-      <div className="absolute bottom-10 left-8 hidden max-w-[280px] lg:block">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#c4a35a]/80">
-          Team portal
-        </p>
-        <p className="mt-3 text-[22px] font-semibold leading-snug tracking-tight text-[#f5f5f5]/90">
-          Tasks assigned.
-          <br />
-          Hours logged.
-        </p>
-      </div>
-    </div>
-  );
-}
-
 export function TeamApp() {
   const pathInfo = useMemo(() => parseTeamPath(window.location.pathname), []);
   const slug = pathInfo?.slug ?? "";
@@ -362,7 +336,7 @@ export function TeamApp() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState(() => {
+  const [, setPassword] = useState(() => {
     try {
       return new URLSearchParams(window.location.search).get("code")?.trim() || "";
     } catch {
@@ -379,9 +353,6 @@ export function TeamApp() {
       return "";
     }
   });
-  const [invite, setInvite] = useState<{ email: string; first_name: string } | null>(null);
-  const [inviteState, setInviteState] = useState<"idle" | "loading" | "ready" | "used" | "bad">(inviteToken ? "loading" : "idle");
-  const [inviteStep, setInviteStep] = useState<"welcome" | "password">("welcome");
 
 
   const [entries, setEntries] = useState<TimeEntry[]>([]);
@@ -621,16 +592,6 @@ export function TeamApp() {
   }, [slug, refresh]);
 
   useEffect(() => {
-    if (!inviteToken || !slug) return;
-    teamApi<{ email: string; first_name: string }>("invite_open", { method: "POST", body: { slug, token: inviteToken } })
-      .then((r) => {
-        setInvite({ email: r.email, first_name: r.first_name });
-        setInviteState("ready");
-      })
-      .catch((e) => setInviteState(e instanceof Error && e.message === "used" ? "used" : "bad"));
-  }, [inviteToken, slug]);
-
-  useEffect(() => {
     const code = new URLSearchParams(window.location.search).get("code")?.trim();
     if (!code) return;
     setPassword(code);
@@ -691,33 +652,6 @@ export function TeamApp() {
   }
 
   const firstName = boot?.user.first_name || "there";
-
-  const login = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      const data = await teamApi<{
-        must_change_password: boolean;
-        bootstrap: Bootstrap;
-      }>("login", {
-        method: "POST",
-        body: { slug, email, password },
-      });
-      setBoot({
-        ...data.bootstrap,
-        session: {
-          authenticated: true,
-          must_change_password: data.must_change_password,
-        },
-      });
-      if (data.must_change_password) setScreen("password");
-      else setScreen("app");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Login failed.");
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const savePassword = async () => {
     setBusy(true);
@@ -941,160 +875,27 @@ export function TeamApp() {
     }
   };
 
-  if (screen === "login" && inviteToken && inviteState !== "idle" && inviteState !== "used") {
-    const accept = async () => {
-      setBusy(true);
-      setError("");
-      try {
-        const data = await teamApi<{ bootstrap: Bootstrap }>("invite_accept", {
-          method: "POST",
-          body: { slug, token: inviteToken, password: newPassword, confirm: confirmPassword },
-        });
-        setBoot({ ...data.bootstrap, session: { authenticated: true, must_change_password: false } });
-        const url = new URL(window.location.href);
-        url.searchParams.delete("invite");
-        window.history.replaceState({}, "", url.pathname + url.search);
-        setScreen("app");
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not save password.");
-      } finally {
-        setBusy(false);
-      }
-    };
-    const rules = [
-      { ok: newPassword.length >= 8, label: "At least 8 characters" },
-      { ok: newPassword.length > 0 && newPassword === confirmPassword, label: "Both passwords match" },
-    ];
-    return (
-      <div className="min-h-screen bg-[#0a0a0a] text-[#f5f5f5] lg:grid lg:min-h-screen lg:grid-cols-[1.15fr_1fr]">
-        <div className="relative h-[220px] overflow-hidden lg:h-auto lg:min-h-screen">
-          <WorkAtmosphere />
-          <div className="absolute left-6 top-6 lg:hidden">
-            <MrgMark />
-          </div>
-        </div>
-        <div className="flex flex-col bg-[#0c0c0c] px-7 pb-8 pt-3 lg:px-[68px] lg:py-16">
-          <div className="mb-8 hidden lg:block">
-            <MrgMark />
-          </div>
-          <div className="flex flex-1 flex-col justify-center gap-8">
-            {inviteState === "loading" ? <p className="text-[#9a9590]">Opening your invite…</p> : null}
-            {inviteState === "bad" ? (
-              <div className="flex flex-col gap-3">
-                <h1 className="text-[30px] font-semibold leading-[1.08] tracking-tight">This invite link isn&apos;t working</h1>
-                <p className="max-w-[40ch] text-[14px] text-[#9a9590]">It may have expired or been copied wrongly. Ask Shane or Ryan to send you a new invite.</p>
-              </div>
-            ) : null}
-            {inviteState === "ready" && inviteStep === "welcome" ? (
-              <>
-                <div className="flex flex-col gap-3">
-                  <h1 className="text-[30px] font-semibold leading-[1.08] tracking-tight lg:text-[40px]">Welcome, {invite?.first_name || firstName}</h1>
-                  <p className="max-w-[36ch] text-[14px] text-[#9a9590] lg:text-base">Your Mandel Realty team portal</p>
-                </div>
-                <div className="flex flex-col gap-5">
-                  <Field label="Email">
-                    <UnderlineInput type="email" value={invite?.email || ""} readOnly />
-                  </Field>
-                  <GoldButton onClick={() => setInviteStep("password")}>Continue</GoldButton>
-                </div>
-              </>
-            ) : null}
-            {inviteState === "ready" && inviteStep === "password" ? (
-              <>
-                <div className="flex flex-col gap-3">
-                  <h1 className="text-[30px] font-semibold leading-[1.08] tracking-tight lg:text-[40px]">Choose your password</h1>
-                  <p className="max-w-[36ch] text-[14px] text-[#9a9590] lg:text-base">You&apos;ll be signed in right after.</p>
-                </div>
-                <div className="flex flex-col gap-5">
-                  <Field label="New password">
-                    <UnderlineInput type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
-                  </Field>
-                  <Field label="Confirm password">
-                    <UnderlineInput type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" />
-                  </Field>
-                  <ul className="flex flex-col gap-1 text-[12px]">
-                    {rules.map((r) => (
-                      <li key={r.label} className={r.ok ? "text-[#7fbf9a]" : "text-[#6f6a65]"}>{r.ok ? "✓" : "○"} {r.label}</li>
-                    ))}
-                  </ul>
-                  {error ? <p className="text-sm text-[#cf7f7b]">{error}</p> : null}
-                  <GoldButton disabled={busy || !rules.every((r) => r.ok)} onClick={accept}>
-                    {busy ? "Saving…" : "Create password and sign in"}
-                  </GoldButton>
-                </div>
-              </>
-            ) : null}
-          </div>
-          <p className="mt-8 text-[11px] uppercase tracking-[0.14em] text-[#4a4744]">Mandel Realty Group · Team portal</p>
-        </div>
-      </div>
-    );
-  }
-
   if (screen === "login") {
+    const resetToken = new URLSearchParams(window.location.search).get("reset")?.trim() || "";
     return (
-      <div className="min-h-screen bg-[#0a0a0a] text-[#f5f5f5] lg:grid lg:min-h-screen lg:grid-cols-[1.15fr_1fr]">
-        <div className="relative h-[280px] overflow-hidden lg:h-auto lg:min-h-screen">
-          <WorkAtmosphere />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[100px] bg-gradient-to-b from-transparent to-[#0c0c0c] lg:hidden" />
-          <div className="absolute left-6 top-6 lg:hidden">
-            <MrgMark />
-          </div>
-        </div>
-        <div className="flex flex-col bg-[#0c0c0c] px-7 pb-8 pt-3 lg:px-[68px] lg:py-16">
-          <div className="mb-8 hidden lg:block">
-            <MrgMark />
-          </div>
-          <div className="flex flex-1 flex-col justify-center gap-8">
-            <div className="flex flex-col gap-3">
-              <h1 className="text-[30px] font-semibold leading-[1.08] tracking-tight lg:text-[40px]">
-                Welcome, {firstName}
-              </h1>
-              <p className="max-w-[36ch] text-[14px] text-[#9a9590] lg:text-base">
-                Your Mandel Realty team portal
-              </p>
-            </div>
-            <div className="flex flex-col gap-5">
-              <Field label="Email">
-                <UnderlineInput
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  autoComplete="username"
-                />
-              </Field>
-              <Field label="Sign-in code">
-                <UnderlineInput
-                  type="text"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                  spellCheck={false}
-                  className="tracking-[0.18em]"
-                />
-              </Field>
-              <p className="text-[12px] leading-relaxed text-[#6f6a65]">
-                Use the short code from your invite email (like ab12-9f3c), not a
-                password you invented yet. After that you&apos;ll choose your own
-                password.
-              </p>
-              {error ? <p className="text-sm text-[#cf7f7b]">{error}</p> : null}
-              <GoldButton disabled={busy || !email || !password} onClick={login}>
-                {busy ? "Signing in…" : "Continue"}
-              </GoldButton>
-              <a
-                href="mailto:host@mandelrealtygroup.com"
-                className="text-center text-[13px] text-[#9a9590] hover:text-[#c4a35a]"
-              >
-                Need help?
-              </a>
-            </div>
-          </div>
-          <p className="mt-8 text-[11px] uppercase tracking-[0.14em] text-[#4a4744]">
-            Mandel Realty Group · Team portal
-          </p>
-        </div>
-      </div>
+      <PortalAuth
+        mode={inviteToken ? "invite" : resetToken ? "reset" : "signin"}
+        slug={slug}
+        token={inviteToken || resetToken}
+        firstName={firstName}
+        defaultEmail={email}
+        staffType={boot?.staff_type ?? ""}
+        api={teamApi}
+        onSignedIn={(r) => {
+          const b = r.bootstrap as Bootstrap;
+          setBoot({ ...b, session: { authenticated: true, must_change_password: !!r.must_change_password } });
+          const url = new URL(window.location.href);
+          url.searchParams.delete("invite");
+          url.searchParams.delete("reset");
+          window.history.replaceState({}, "", url.pathname + url.search);
+          setScreen(r.must_change_password ? "password" : "app");
+        }}
+      />
     );
   }
 

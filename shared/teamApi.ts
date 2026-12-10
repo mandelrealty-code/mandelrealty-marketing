@@ -5,6 +5,7 @@ import {
   cookieShouldBeSecure,
   createStaffSessionToken,
   verifyStaffInviteToken,
+  verifyStaffResetToken,
   getStaffSessionFromRequest,
   staffSessionCookie,
   verifyPassword,
@@ -136,6 +137,7 @@ async function staffBootstrapPublic(slug: string) {
       slug: user.slug,
       first_name: user.first_name,
     },
+    staff_type: await getStaffType(user.display_name),
     blocked: isStaffLoginBlocked(user),
   };
 }
@@ -221,6 +223,7 @@ export default async function handleTeam(req: VercelRequest, res: VercelResponse
         // Deactivated (or no session): never authenticated
         return res.status(200).json({
           user: pub.user,
+          staff_type: pub.staff_type,
           session: { authenticated: false, must_change_password: false },
         });
       }
@@ -398,6 +401,7 @@ export default async function handleTeam(req: VercelRequest, res: VercelResponse
       if (!tok || !user || user.id !== tok.userId || isStaffLoginBlocked(user)) {
         return res.status(400).json({ error: "invalid", code: "invalid" });
       }
+      if (tok.expired) return res.status(400).json({ error: "expired", code: "expired" });
       // The link works until they have chosen a password. After that it is spent.
       if (!user.must_change_password) {
         return res.status(400).json({ error: "used", code: "used" });
@@ -418,6 +422,42 @@ export default async function handleTeam(req: VercelRequest, res: VercelResponse
       res.setHeader("Set-Cookie", staffSessionCookie(createStaffSessionToken(updated.id), { secure }));
       const payload = await staffBootstrapAuthed(updated);
       return res.status(200).json({ ok: true, must_change_password: false, bootstrap: payload });
+    }
+
+    if (op === "forgot_request") {
+      // Always the same answer, so nobody can use this to find out who has an account.
+      const slug = str(body.slug);
+      const email = str(body.email).toLowerCase();
+      const user = slug ? await getStaffUserBySlug(slug) : null;
+      if (user && !isStaffLoginBlocked(user) && user.email.toLowerCase() === email) {
+        const { sendStaffResetEmail } = await import("./staffEmails.js");
+        await sendStaffResetEmail({ to: user.email, firstName: user.first_name || "there", slug: user.slug, userId: user.id, passwordHash: user.password_hash }).catch(() => null);
+      }
+      return res.status(200).json({ ok: true });
+    }
+
+    if (op === "reset_open" || op === "reset_accept") {
+      const slug = str(body.slug);
+      const user = slug ? await getStaffUserBySlug(slug) : null;
+      const tok = user ? verifyStaffResetToken(str(body.token), user.password_hash) : null;
+      if (!tok || !user || user.id !== tok.userId || isStaffLoginBlocked(user)) return res.status(400).json({ error: "invalid", code: "invalid" });
+      if (tok.expired) return res.status(400).json({ error: "expired", code: "expired" });
+      if (tok.used) return res.status(400).json({ error: "used", code: "used" });
+      if (op === "reset_open") {
+        return res.status(200).json({ ok: true, email: user.email, first_name: user.first_name, staff_type: await getStaffType(user.display_name) });
+      }
+      const password = typeof body.password === "string" ? body.password : "";
+      const confirm = typeof body.confirm === "string" ? body.confirm : password;
+      if (password !== confirm) return res.status(400).json({ error: "Passwords do not match." });
+      let updated;
+      try {
+        updated = await setStaffPassword(user.id, password);
+      } catch (e) {
+        return res.status(400).json({ error: e instanceof Error ? e.message : "Could not save password." });
+      }
+      await touchStaffLogin(updated.id);
+      res.setHeader("Set-Cookie", staffSessionCookie(createStaffSessionToken(updated.id), { secure }));
+      return res.status(200).json({ ok: true, must_change_password: false, bootstrap: await staffBootstrapAuthed(updated) });
     }
 
     if (op === "logout") {
