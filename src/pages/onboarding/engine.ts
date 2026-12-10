@@ -2976,6 +2976,13 @@ function syncLeadSale(){
   $('#fCWarn').hidden = !c || c==='signed';
   if(c==='signed') $('#fCConfirm').checked=false;
 }
+function syncClientContract(){
+  const em=(($('#fEmail')&&$('#fEmail').value)||'').trim().toLowerCase();
+  const c = mrgClients.find(x=>x.id===ui.formClientId) || (em ? mrgClients.find(x=>(x.email||'').toLowerCase()===em) : null);
+  const nm=$('#fContractName'); const hint=nm && nm.closest('.field') ? nm.closest('.field').querySelector('.hint') : null;
+  if(c && c.contract){ nm.textContent='On file: '+c.contract; if(hint) hint.textContent=c.name+"'s contract from the client record counts as the agreement. No upload needed."; }
+  else { if(nm && !$('#fContract').files[0]) nm.textContent='Upload signed agreement'; if(hint) hint.textContent='Upload the signed contract before starting onboarding'; }
+}
 function openModal(mode='manual', lead=null){
   ui.formMode=mode; ui.formLead=lead?lead.id:null; ui.formClientId=null;
   lastFocus=document.activeElement;
@@ -3008,14 +3015,14 @@ function openModal(mode='manual', lead=null){
   } else {
     $('#fSource').value='Referral';
     $('#fSrcBanner').innerHTML = `<div class="sbl">${ic('plus','sm')}<span><b>Added manually</b><span class="meta">For referrals and walk-ins that are not in the CRM yet.</span></span></div><button type="button" class="btn sm ghost" data-path="crm">Pick from CRM instead</button>`;
-    if(mrgClients.length){ const pk=document.createElement('div'); pk.className='sbl'; pk.style.cssText='margin-top:8px;width:100%'; pk.innerHTML=`<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Existing client?</b><select class="input" id="fClientPick" aria-label="Existing client" style="height:32px;max-width:260px"><option value="">Not an existing client</option>${mrgClients.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></span>`; $('#fSrcBanner').appendChild(pk); const sel=pk.querySelector('select'); sel.addEventListener('change',()=>{ const c=mrgClients.find(x=>x.id===sel.value); ui.formClientId=c?c.id:null; if(c){ $('#fOwner').value=c.name||''; if(c.email) $('#fEmail').value=c.email; if(c.phone) $('#fPhone').value=c.phone; ['#fOwner','#fEmail','#fPhone'].forEach(s=>$(s).dispatchEvent(new Event('input'))); toast('Filled in from '+c.name+'. Their contract on file counts as the agreement.'); } }); }
+    if(mrgClients.length){ const pk=document.createElement('div'); pk.className='sbl'; pk.style.cssText='margin-top:8px;width:100%'; pk.innerHTML=`<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Existing client?</b><select class="input" id="fClientPick" aria-label="Existing client" style="height:32px;max-width:260px"><option value="">Not an existing client</option>${mrgClients.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></span>`; $('#fSrcBanner').appendChild(pk); const sel=pk.querySelector('select'); sel.addEventListener('change',()=>{ const c=mrgClients.find(x=>x.id===sel.value); ui.formClientId=c?c.id:null; if(c){ $('#fOwner').value=c.name||''; if(c.email) $('#fEmail').value=c.email; if(c.phone) $('#fPhone').value=c.phone; ['#fOwner','#fEmail','#fPhone'].forEach(s=>$(s).dispatchEvent(new Event('input'))); toast('Filled in from '+c.name+'.'); } syncClientContract(); }); }
   }
   syncLeadSale();
   $('#fContractName').textContent='Upload signed agreement'; $('#fStart').value='today'; $('#fWho').value='fa1';
   ['#fAddrWrap','#fOwnerWrap'].forEach(s=>$(s).classList.remove('err'));
   const c=$('#mCreate'); c.disabled=false; c.classList.add('primary'); c.classList.remove('ok','pushed'); c.querySelector('.swap').classList.remove('on'); c.firstChild.textContent='Create Unit';
   ['#fAddr','#fOwner','#fPhone','#fStart'].forEach(s=>$(s).dispatchEvent(new Event('input')));
-  syncFurniture(); $('#overlay').classList.add('show'); $('#unitForm').scrollTop=0;
+  syncFurniture(); syncClientContract(); $('#overlay').classList.add('show'); $('#unitForm').scrollTop=0;
   setTimeout(()=>$('#fAddr').focus(),60);
 }
 function modalDirty(){
@@ -3038,6 +3045,7 @@ root.querySelectorAll('input[name=fCStat]').forEach(r=>r.addEventListener('chang
 $('#fCConfirm').addEventListener('change',()=>$('#fCWarn').classList.remove('shake'));
 $('#fContract').addEventListener('change',()=>{ const f=$('#fContract').files[0]; $('#fContractName').textContent = f ? f.name : 'Upload signed agreement'; });
 $('#fStr').addEventListener('input',syncFurniture);
+$('#fEmail').addEventListener('input',syncClientContract);
 root.querySelectorAll('input[name=fFurn]').forEach(r=>r.addEventListener('change',syncFurniture));
 bindClean($('#fAddr'), $('#fAddrHint'), v=>({ok:true,label:v.trim(),clean:null}), {empty:'Google Places autocomplete — type or pick a suggestion'});
 bindClean($('#fOwner'), $('#fOwnerHint'), v=>({ok:true,label:'Saves as '+cleanName(v),clean:cleanName(v)}));

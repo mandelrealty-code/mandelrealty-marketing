@@ -241,7 +241,7 @@ export type OnboardingSnapshot = {
   today: string;
   base: string;
   leads: LeadPick[];
-  clients: Array<{ id: string; name: string; email: string; phone: string }>;
+  clients: Array<{ id: string; name: string; email: string; phone: string; contract: string }>;
 };
 
 function activeFlowForRow(u: Record<string, unknown>): string[] {
@@ -502,7 +502,19 @@ export async function onboardingSnapshot(today: string): Promise<OnboardingSnaps
       }
     }
   }
-  const clients = clientRows.map((c) => ({ id: c.id, name: c.name, email: str(c.email), phone: str((c as { phone?: string }).phone) }));
+  const contractByClient = new Map<string, string>();
+  if (clientRows.length) {
+    const { data: allC } = await db()
+      .from("pm_contracts")
+      .select("client_id, title, filename, status, created_at")
+      .in("client_id", clientRows.map((c) => c.id))
+      .order("created_at", { ascending: false });
+    for (const r of (allC ?? []) as Array<Record<string, unknown>>) {
+      const k = String(r.client_id);
+      if (!contractByClient.has(k)) contractByClient.set(k, (str(r.title) || str(r.filename) || "Management agreement") + (str(r.status) && str(r.status) !== "signed" ? " (" + str(r.status).replace(/_/g, " ") + ")" : " (signed)"));
+    }
+  }
+  const clients = clientRows.map((c) => ({ id: c.id, name: c.name, email: str(c.email), phone: str((c as { phone?: string }).phone), contract: contractByClient.get(c.id) || "" }));
   const leads: LeadPick[] = leadRows.map((l) => {
     const stage = crmStage(l.status);
     const unitId = unitByLead.get(l.id) ?? null;
