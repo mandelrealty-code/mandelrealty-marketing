@@ -1865,7 +1865,7 @@ function factsRow(u){
   const planTxt = [u.plan, furnText(u)].filter(Boolean).join(' · ');
   return `<div class="factsrow">
     <span><b>${esc(u.addr)}</b></span><span>${esc(formatType(u.type))}</span>
-    <span>Client: <select class="input" data-k="unitClient" data-id="${esc(u.id)}" aria-label="Client" style="height:30px;max-width:200px"><option value="">Not linked</option>${mrgClients.map(c=>`<option value="${esc(c.id)}" ${c.id===u.clientId?'selected':''}>${esc(c.name)}</option>`).join('')}</select></span><span>CRM: ${u.leadId?`<button type="button" class="linkbtn tl" data-act="openLeadFromUnit" data-l="${esc(u.leadId)}">${esc(u.leadName||'Open lead')}${u.leadSource?` · ${esc(u.leadSource)}`:''} →</button>`:'<span class="meta">Not linked</span>'}</span><span>${esc(planTxt)}</span>
+    <span>Client: <select class="input" data-k="unitClient" data-id="${esc(u.id)}" aria-label="Client" style="height:30px;max-width:200px"><option value="">Not linked</option>${mrgClients.map(c=>`<option value="${esc(c.id)}" ${c.id===u.clientId?'selected':''}>${esc(c.name)}</option>`).join('')}</select></span><span>Assignee: <select class="input" data-k="unitAssignee" data-id="${esc(u.id)}" aria-label="Assignee" style="height:30px;max-width:180px">${assignable().map(([k,m])=>`<option value="${k}" ${k===u.assignee?'selected':''}>${esc(m.name)}</option>`).join('')}</select></span><span>Stravo: ${(u.cleanerPropertyId||'').trim()?`<b>Linked</b> <button type="button" class="linkbtn tl" data-act="stravoOpen" data-id="${esc(u.id)}">Change</button>`:`<button type="button" class="btn sm primary" data-act="stravoCreate" data-id="${esc(u.id)}">Create in Stravo →</button> <button type="button" class="btn sm ghost" data-act="stravoOpen" data-id="${esc(u.id)}">Link existing</button>`}</span><span>CRM: ${u.leadId?`<button type="button" class="linkbtn tl" data-act="openLeadFromUnit" data-l="${esc(u.leadId)}">${esc(u.leadName||'Open lead')}${u.leadSource?` · ${esc(u.leadSource)}`:''} →</button>`:'<span class="meta">Not linked</span>'}</span><span>${esc(planTxt)}</span>
     <span>STR: ${h.strLicence?`<b>${esc(h.strLicence)}</b>`:'<span class="meta">Not on file</span>'}</span>${permit}
     <span>Hospitable ID: ${h.hospId?`<b>${esc(h.hospId)}</b>`:'<span class="meta">Not yet set</span>'}</span>
     <span>Airbnb: ${h.airbnbUrl?`<a class="applink" style="margin:0" href="${esc(h.airbnbUrl)}" target="_blank" rel="noopener">Open listing →</a>`:'<span class="meta">Not yet set</span>'}</span>
@@ -2620,6 +2620,7 @@ root.addEventListener('change', e=>{
     refreshStatus(u, true);
     renderAll();
   }
+  if(t.dataset.k==='unitAssignee'){ const u=unitById(t.dataset.id); if(u){ const nm=(TEAM[t.value]&&TEAM[t.value].name)||t.value; u.assignee=t.value; act('update_unit',{ unit_id:u.id, assignee:nm }).then(()=>{ toast('Assigned to '+nm); renderPipeline(); }).catch(err=>{ if(host.onError) host.onError(err); }); } return; }
   if(t.dataset.k==='unitClient'){ const u=unitById(t.dataset.id); if(u){ u.clientId=t.value; const c=mrgClients.find(x=>x.id===t.value); u.clientName=c?c.name:''; act('update_unit',{ unit_id:u.id, client_id:t.value||null }); toast(c?`Linked to ${c.name}`:'Unlinked from client'); } return; }
   if(t.dataset.k==='cleaner'){ const u=unitById(t.dataset.id); u.cleaner=cleanName(t.value); renderPipeline(); }
   if(t.dataset.k==='docUp'){
