@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ART, CAP, PORTAL_LOGO, RN } from "./portalArt";
+import { ART, PORTAL_LOGO, RN } from "./portalArt";
 import { PORTAL_AUTH_CSS } from "./portalAuth.css";
 
 /** Sign-in, invite setup and password reset screens (design: mrg-team-portal-signin.html). */
@@ -309,7 +309,6 @@ export default function PortalAuth(props: PortalAuthProps) {
               <div className="pg">
                 <section className="art" aria-label={RN[shownArt]}>
                   <div className="aw"><svg viewBox="0 0 400 380" role="img" aria-label={`${RN[shownArt]} illustration`} xmlns="http://www.w3.org/2000/svg" dangerouslySetInnerHTML={{ __html: ART[shownArt] }} /></div>
-                  <p className="cap">{CAP[shownArt]}</p>
                 </section>
                 <main className="side">
                   <div className="card">
