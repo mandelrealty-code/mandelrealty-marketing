@@ -720,13 +720,13 @@ export async function onboarderSchedule(displayName: string): Promise<{
   {
     const first = await db()
       .from("onboarding_units")
-      .select("id, address, owner, type, assignee, live_date, started_on, lat, lng")
+      .select("id, address, owner_name, unit_type, assignee, live_on, started_on, lat, lng")
       .eq("archived", false)
       .order("started_on", { ascending: true });
     if (first.error && /lat|lng|column/i.test(first.error.message || "")) {
       const fallback = await db()
         .from("onboarding_units")
-        .select("id, address, owner, type, assignee, live_date, started_on")
+        .select("id, address, owner_name, unit_type, assignee, live_on, started_on")
         .eq("archived", false)
         .order("started_on", { ascending: true });
       if (fallback.error) {
@@ -749,12 +749,12 @@ export async function onboarderSchedule(displayName: string): Promise<{
   for (const row of data ?? []) {
     const r = row as Record<string, unknown>;
     if (!nameMatch(str(r.assignee), name)) continue;
-    if (r.live_date) continue; // live
+    if (r.live_on) continue; // live
     units.push({
       id: str(r.id),
       address: str(r.address),
-      owner: str(r.owner),
-      type: str(r.type),
+      owner: str(r.owner_name),
+      type: str(r.unit_type),
       stage: "",
       lat: r.lat != null && r.lat !== "" ? Number(r.lat) : null,
       lng: r.lng != null && r.lng !== "" ? Number(r.lng) : null,
